@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
 <script src="./vendor/leaflet/leaflet.js" defer></script>
 <title>Site Level Calculator — Watershed Project Team</title>
+<meta name="description" content="Differential leveling, percent slope, pipe inverts, vertical offsets, cut/fill grade checking, and survey shot log for field crews. Works offline.">
 
 <!-- Home-screen app behavior -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -800,20 +801,55 @@
   body.sunlight .src-mode button.active{background:#0b62c4; color:#fff;}
   body.sunlight .side-toggle button.active{background:#6b5400; color:#fff;}
 
-  /* ===== v1.07 layout: header tabs, answer dock, save-shot sheet =====
-     Nothing in this block touches the rod widget. Its face, size, drag and
-     zoom are exactly the v1.06 rules above. */
+  /* ===== v1.07 / v1.08 layout: header tabs, answer dock, save-shot sheet, field tools =====
+     Nothing in this block touches the rod face SVG or scale. Its face, size,
+     drag and zoom geometry match v1.06; only the optional target-grade overlay
+     marker sits beside the SVG when a grade target is entered. */
+  .ico{display:inline-block; width:1em; height:1em; vertical-align:-0.14em; flex:0 0 auto;
+    fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round;}
+  .ico-sm{width:14px; height:14px;}
+  .ico-md{width:17px; height:17px;}
+  .ico-lg{width:20px; height:20px;}
+
+  /* Tabular numerals across every survey number so live dragging/typing never jitters */
+  input[type=number], input[type=text], .dock-main-val, .dock-sec-val,
+  .chip-elev, .pipe-table, .off-step-elev, .shot-sub, .rod-zoom-val,
+  .ro-val, .r-big, .bc-elev, .bc-dist, .sta-dist-readout{
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* Header inner spine aligns cleanly with .wrap and .dock-inner on tablets/desktops */
+  .head-inner{max-width:520px; margin:0 auto;}
   .head-row{display:flex; align-items:center; gap:10px;}
   .head-row .title{flex:1; min-width:0;}
   /* The header is hazard yellow in both themes, so these are literal colours. */
   header .setup-tag{flex:0 0 auto; margin:0; background:#1c1e1f; color:#f5c518;
-    font-size:12px; letter-spacing:1px; padding:5px 9px; border-radius:5px;}
+    font-size:12px; letter-spacing:1px; padding:5px 10px; border-radius:6px;}
+  .sun-quick{display:inline-flex; align-items:center; justify-content:center;
+    padding:0; color:#1c1e1f; transition:background .15s, transform .1s;}
+  .sun-quick:hover{background:rgba(28,30,31,.1);}
   .wrap{padding-top:12px;}
 
-  /* Tiles: one box per thing you fill in, as in the v1.07 mockup. They replace
-     the Step 1 / Step 2 cards and their headings and paragraphs of hints. */
+  /* Unified segmented control track across all tools */
+  .src-mode{background:var(--bg); padding:3px; gap:3px; border-radius:var(--r-md);}
+  .src-mode button{border-radius:5px; padding:9px 4px; transition:background .15s, color .15s, box-shadow .15s;}
+  .src-mode button.active{background:var(--panel-2); color:var(--hazard-ink);
+    box-shadow:inset 0 0 0 1.5px var(--hazard-ink);}
+  .src-mode.submode{margin-top:0; margin-bottom:10px;}
+  .src-mode.submode button{padding:8px 4px; font-size:12px; letter-spacing:1px;}
+  .src-mode.submode button.active{background:var(--panel-2); color:var(--hazard-ink);
+    box-shadow:inset 0 0 0 1.5px var(--hazard-ink);}
+  body.sunlight .src-mode button.active,
+  body.sunlight .src-mode.submode button.active{
+    background:var(--panel); color:var(--hazard-ink);
+    box-shadow:0 1px 2px rgba(0,0,0,.1), inset 0 0 0 1.5px var(--hazard-ink);}
+
+  /* Tiles: one box per thing you fill in. Subtle machined depth without clutter. */
   .tile{background:var(--panel); border:2px solid var(--line); border-radius:var(--r-lg);
-    padding:10px 12px; margin-bottom:10px; transition:border-color .15s;}
+    padding:10px 12px; margin-bottom:10px;
+    box-shadow:0 2px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.04);
+    transition:border-color .15s, box-shadow .15s;}
+  body.sunlight .tile{box-shadow:0 2px 0 rgba(0,0,0,.08);}
   .tile.next{border-color:var(--hazard-ink);}
   .tile .lbl{margin-bottom:6px;}
   .tile .field:last-child, .tile .field{margin-bottom:0;}
@@ -829,105 +865,291 @@
      is not inside .rod-tile and always gets the full rod. */
   .rod-tile .rod-row{gap:12px;}
   .rod-left{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;}
-  .rod-left .lbl{margin-bottom:0;}
-  .rod-left input{flex:none; font-size:28px; padding:12px;}
+  .rod-left .lbl{margin-bottom:0; align-items:center;}
+  .rod-lbl-right{display:inline-flex; align-items:center; gap:7px;}
+  .rod-input-wrap{position:relative; display:flex; align-items:center;}
+  .rod-left input{flex:1; width:100%; font-size:28px; padding:11px 38px 11px 12px;}
+  .input-clear{position:absolute; right:5px; top:50%; transform:translateY(-50%);
+    width:32px; height:32px; border:none; border-radius:6px; background:transparent;
+    color:var(--ink-dim); cursor:pointer; display:none; align-items:center; justify-content:center;
+    padding:0; transition:background .12s, color .12s;}
+  .input-clear.show{display:flex;}
+  .input-clear:active{background:var(--panel-2); color:var(--ink);}
   .rod-left .rod-hint{margin-top:0;}
   .rod-sub{font-size:var(--fs-hint); color:var(--ink-dim); line-height:1.35;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .rod-tile .rod-viewport{height:var(--rod-vh, 170px);}
+
+  /* Backsight lock — prevents gloved bumps to HI while taking multiple foresights */
+  .bs-lock-btn{display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 8px;
+    border-radius:5px; border:1.5px solid var(--line); background:var(--bg); color:var(--ink-dim);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:10.5px; letter-spacing:.8px;
+    text-transform:uppercase; cursor:pointer; transition:border-color .15s, background .15s, color .15s;}
+  .bs-lock-btn.locked{background:var(--hazard); border-color:var(--hazard-deep); color:#1c1e1f;}
+  body.sunlight .bs-lock-btn.locked{background:#6b5400; border-color:#6b5400; color:#fff;}
+  .rod-tile.locked{border-color:var(--line);}
+  .rod-tile.locked input{opacity:.82; background:var(--panel-2); cursor:default;}
+  .rod-tile.locked .rod-viewport{cursor:not-allowed;}
+
+  /* Target-grade line overlaid on the Foresight rod when Grade Check is active */
+  .rod-target-mark{display:none; position:absolute; left:0; right:0; height:0; pointer-events:none;
+    border-top:2px dashed #0a7a2f; z-index:1;}
+  .rod-target-mark.show{display:block;}
+  .rod-target-mark span{position:absolute; right:2px; top:-13px; background:#0a7a2f; color:#fff;
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:8px; letter-spacing:.6px;
+    padding:1px 3px; border-radius:2px; line-height:1.1;}
 
   /* Benchmark folded to one row */
   .bm-chip{display:flex; align-items:center; gap:12px;}
   .chip-badge{flex:0 0 40px; height:40px; border-radius:50%; background:#f5c518; color:#1c1e1f;
     display:flex; align-items:center; justify-content:center;
     font-family:'Oswald',sans-serif; font-weight:700; font-size:13px; letter-spacing:.5px;}
-  .chip-badge.tp{background:#6db3f5;}
+  .chip-badge.tp{background:#6db3f5; color:#1c1e1f;}
+  .chip-badge.man{background:var(--panel-2); color:var(--hazard-ink); border:2px solid var(--hazard-ink);}
   .chip-main{flex:1; min-width:0;}
   .chip-id{font-family:'Oswald',sans-serif; font-weight:600; font-size:20px; letter-spacing:.5px;
     line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .chip-elev{color:var(--hazard-ink); margin-left:4px;}
   .chip-meta{font-size:var(--fs-hint); color:var(--ink-dim); line-height:1.4; margin-top:1px;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}   /* datum comes first, so it never truncates */
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .chip-meta .unverified{color:var(--red); font-weight:700;}
   .chip-change{flex:0 0 auto; min-height:44px; padding:0 14px; background:var(--bg);
     border:2px solid var(--line); border-radius:var(--r-md); color:var(--ink); cursor:pointer;
-    font-family:'Oswald',sans-serif; font-weight:600; font-size:13px; letter-spacing:1px; text-transform:uppercase;}
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:13px; letter-spacing:1px; text-transform:uppercase;
+    transition:background .15s, border-color .15s;}
   .chip-change:active{background:var(--panel-2);}
 
-  /* % Slope: A and B side by side */
+  /* Benchmark search, prefix filter pills, and recent picks */
+  .bm-recent{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:9px;}
+  .bm-recent:empty{display:none;}
+  .bm-recent-lbl{font-size:var(--fs-micro); letter-spacing:1.2px; text-transform:uppercase;
+    color:var(--ink-dim); margin-right:2px;}
+  .bm-pill{min-height:34px; padding:0 10px; border-radius:17px; background:var(--bg);
+    border:1.5px solid var(--line); color:var(--ink); font-family:'Oswald',sans-serif;
+    font-weight:600; font-size:12.5px; letter-spacing:.4px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:5px; transition:border-color .12s, background .12s;}
+  .bm-pill .bp-el{color:var(--hazard-ink); font-family:'Roboto Mono',monospace; font-size:11.5px; font-weight:500;}
+  .bm-pill:active{background:var(--panel-2);}
+  .bm-search-row{position:relative; margin-bottom:8px;}
+  .bm-search-row input[type=text]{font-size:15px; padding:9px 36px 9px 34px;}
+  .bm-search-ico{position:absolute; left:11px; top:50%; transform:translateY(-50%);
+    color:var(--ink-dim); pointer-events:none; display:flex;}
+  .bm-filter-chips{display:flex; gap:5px; margin-bottom:9px; overflow-x:auto; padding-bottom:2px;}
+  .bm-fchip{flex:0 0 auto; min-height:32px; padding:0 10px; border-radius:6px;
+    background:var(--bg); border:1.5px solid var(--line); color:var(--ink-dim);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:11.5px; letter-spacing:.8px;
+    text-transform:uppercase; cursor:pointer; transition:border-color .12s, color .12s, background .12s;}
+  .bm-fchip.active{background:var(--panel-2); border-color:var(--hazard-ink); color:var(--hazard-ink);}
+  .bm-filtered{display:flex; flex-direction:column; gap:6px; max-height:230px; overflow-y:auto;
+    padding-right:2px;}
+  .bm-filtered .bm-card{padding:9px 11px;}
+  .bm-no-match{font-size:var(--fs-hint); color:var(--ink-dim); text-align:center; padding:12px 6px;}
+  .bm-use-manual{width:100%; margin-top:10px; min-height:44px; background:var(--hazard); color:#1c1e1f;
+    border:none; border-radius:var(--r-md); font-family:'Oswald',sans-serif; font-weight:700;
+    font-size:14px; letter-spacing:1.2px; text-transform:uppercase; cursor:pointer;
+    box-shadow:0 2px 0 var(--hazard-deep);}
+  .bm-use-manual:active{transform:translateY(1px);}
+
+  /* % Slope: A and B side by side + Swap button + Custom pipe stick */
   #slopeGoalToggle{margin-top:0;}
-  .tile-pair{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:12px;}
+  .slope-pair-wrap{position:relative; margin-bottom:12px;}
+  .tile-pair{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:0;}
   .tile-pair .tile{margin-bottom:0; padding:12px;}
   .tile-pair .signed-row{gap:6px;}
   .tile-pair .sign-btn{flex:0 0 42px; width:42px; font-size:24px;}
   .tile-pair input[type=text]{font-size:20px; padding:12px 8px;}
   .tile-pair .pct-wrap input{padding-right:28px;}
   .tile-pair .pct-suffix{right:8px; font-size:18px;}
+  .swap-ab-btn{position:absolute; left:50%; top:56%; transform:translate(-50%,-50%); z-index:4;
+    width:32px; height:32px; border-radius:50%; background:var(--panel-2);
+    border:2px solid var(--line); color:var(--hazard-ink); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; padding:0;
+    box-shadow:0 2px 6px rgba(0,0,0,.35); transition:border-color .15s, transform .15s;}
+  .swap-ab-btn:active{transform:translate(-50%,-50%) scale(.93); border-color:var(--hazard-ink);}
   .pipe-field{margin-bottom:12px;}
-  .pipe-chips{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;}
+  .pipe-chips{display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:5px;}
   .pipe-chips button{min-height:44px; padding:0 2px; background:var(--bg); color:var(--ink-dim);
     border:2px solid var(--line); border-radius:var(--r-md); cursor:pointer;
-    font-family:'Oswald',sans-serif; font-weight:600; font-size:13px; letter-spacing:.5px; white-space:nowrap;}
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:12.5px; letter-spacing:.3px; white-space:nowrap;
+    transition:border-color .12s, color .12s, background .12s;}
   .pipe-chips button.active{background:var(--panel-2); color:var(--hazard-ink); border-color:var(--hazard-ink);}
+  .pipe-custom-row{display:flex; align-items:center; gap:10px; margin-top:8px;
+    background:var(--panel); border:1.5px solid var(--line); border-radius:var(--r-md); padding:8px 12px;}
+  .pipe-custom-row label{font-family:'Oswald',sans-serif; font-size:12px; letter-spacing:1px;
+    text-transform:uppercase; color:var(--ink-dim); white-space:nowrap;}
+  .pipe-custom-row input{font-size:18px; padding:7px 10px; max-width:110px;}
+  .pipe-custom-row span{font-size:var(--fs-hint); color:var(--ink-dim);}
+  .pipe-head{justify-content:space-between; flex-wrap:wrap;}
+  .pipe-head-left{display:flex; align-items:center; gap:9px;}
+  .pipe-rod-pill{display:inline-flex; align-items:center; gap:5px; min-height:30px; padding:0 10px;
+    border-radius:15px; background:var(--bg); border:1.5px solid var(--line); color:var(--ink-dim);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:11.5px; letter-spacing:.7px;
+    text-transform:uppercase; cursor:pointer;}
+  .pipe-rod-pill.on{background:var(--panel-2); border-color:var(--blue); color:var(--blue);}
+  .pipe-table td.pipe-rod{color:var(--blue); font-weight:600;}
+  .pipe-btn-row{display:flex; gap:8px; margin-top:12px;}
+  .pipe-btn-row .export-btn{margin-top:0; flex:1; width:auto;}
+  .export-btn.secondary{width:auto; white-space:nowrap; color:var(--ink); border-color:var(--line); flex:0 0 auto; padding:13px 16px;}
+
+  /* Vert Offset enhancements: quiet empty rows, add-row chip, tape fraction pad */
+  .off-row.is-empty .off-dir{border-color:var(--line); color:var(--ink-dim); opacity:.78;}
+  .off-row.off-hidden{display:none;}
+  .off-add-btn{width:100%; margin-top:8px; min-height:38px; background:transparent;
+    border:1.5px dashed var(--line); border-radius:var(--r-sm); color:var(--ink-dim);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:12.5px; letter-spacing:1px;
+    text-transform:uppercase; cursor:pointer;}
+  .off-add-btn:active{background:var(--panel-2); color:var(--ink);}
+  .frac-pad{margin-top:10px; padding-top:10px; border-top:1px solid var(--line);}
+  .frac-pad-lbl{font-size:var(--fs-micro); letter-spacing:1.2px; text-transform:uppercase;
+    color:var(--ink-dim); margin-bottom:6px; display:flex; justify-content:space-between;}
+  .frac-pad-btns{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px;}
+  .frac-chip{min-height:40px; padding:2px 0; border-radius:6px; background:var(--bg);
+    border:1.5px solid var(--line); color:var(--ink); cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    transition:border-color .12s, background .12s;}
+  .frac-chip b{font-family:'Oswald',sans-serif; font-size:14px; line-height:1; color:var(--hazard-ink);}
+  .frac-chip span{font-family:'Roboto Mono',monospace; font-size:9px; color:var(--ink-dim); line-height:1;}
+  .frac-chip:active{background:var(--panel-2); border-color:var(--hazard-ink);}
+
   /* The dock shows these numbers; the cards are kept only as calc targets. */
   #slopeResult, #offsetResult{display:none;}
-  .tool-tabs{display:flex; margin-top:10px;}
+  .tool-tabs{display:flex; margin-top:10px; gap:2px;}
   .tool-tabs button{flex:1 1 0; min-width:0; min-height:44px; background:transparent; color:#1c1e1f;
     border:none; border-radius:8px 8px 0 0; padding:0 4px; cursor:pointer;
     font-family:'Oswald',sans-serif; font-weight:700; font-size:14px;
-    letter-spacing:1.2px; text-transform:uppercase;}
-  .tool-tabs button.active{background:#1c1e1f; color:#f5c518;}
+    letter-spacing:1.2px; text-transform:uppercase; transition:background .15s, color .15s;}
+  .tool-tabs button.active{background:#1c1e1f; color:#f5c518; position:relative; z-index:2;
+    margin-bottom:-4px; padding-bottom:4px;}
+  body.sunlight .tool-tabs button.active{background:#1c1e1f; color:#f5c518;}
   .tool-tabs button:not(.active):active{background:rgba(0,0,0,.12);}
   .tool-tabs button:focus-visible{outline-color:#1c1e1f; outline-offset:-4px;}
 
   /* HI now lives in the dock, so the in-card readout would be a second copy. */
   #levelingFields .readout{display:none;}
+  /* Keep below-fold formula clear of the fixed dock border on initial fit */
+  #levelingSection{margin-top:20px;}
 
   /* The dock sits inside .wrap so the modals' inert covers it; fixed, so it
      never scrolls. The body gets matching bottom padding from script. */
   .dock{position:fixed; left:0; right:0; bottom:0; z-index:3000;
     background:var(--panel); border-top:3px solid var(--line);
-    box-shadow:0 -6px 18px rgba(0,0,0,.35);
+    box-shadow:0 -8px 24px rgba(0,0,0,.42);
     padding:8px calc(16px + var(--sar)) calc(10px + var(--sab)) calc(16px + var(--sal));}
+  body.sunlight .dock{box-shadow:0 -4px 16px rgba(0,0,0,.14);}
   .dock.ready{border-top-color:var(--green);}
   .dock-inner{max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:6px;}
-  .dock-vals{display:flex; align-items:flex-end; gap:14px;}
-  .dock-sec{flex:0 0 auto; min-width:92px;}
+
+  /* Expandable Grade Check (Cut / Fill) bar inside the dock — 0px when closed */
+  .grade-bar{background:var(--bg); border:1.5px solid var(--line); border-radius:var(--r-md);
+    padding:7px 9px; display:flex; flex-direction:column; gap:6px;}
+  .grade-row{display:flex; align-items:center; gap:6px;}
+  .grade-row-lbl{font-family:'Oswald',sans-serif; font-weight:700; font-size:11.5px;
+    letter-spacing:1px; text-transform:uppercase; color:var(--ink-dim); white-space:nowrap;}
+  .grade-row .sign-btn{flex:0 0 34px; width:34px; height:36px; font-size:20px;}
+  .grade-row input[type=text]{flex:1; min-width:74px; font-size:18px; padding:5px 8px; height:36px;}
+  .grade-close{flex:0 0 32px; width:32px; height:36px; border:none; background:transparent;
+    color:var(--ink-dim); font-size:16px; cursor:pointer; border-radius:5px;
+    display:flex; align-items:center; justify-content:center;}
+  .grade-close:active{background:var(--panel-2);}
+  .grade-out{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    font-size:var(--fs-hint);}
+  .grade-badge{display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:5px;
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:14px; letter-spacing:.8px;
+    text-transform:uppercase;}
+  .grade-badge.cut{background:#3a1a17; color:#ff8378; border:1px solid var(--red);}
+  .grade-badge.fill{background:#162a3d; color:var(--blue); border:1px solid var(--blue);}
+  .grade-badge.on{background:#153021; color:var(--green); border:1px solid var(--green);}
+  .grade-badge.wait{background:var(--panel-2); color:var(--ink-dim); border:1px solid var(--line); font-size:12px;}
+  body.sunlight .grade-badge.cut{background:#fdeae7; color:#a61b0f;}
+  body.sunlight .grade-badge.fill{background:#e4f0fb; color:#0b62c4;}
+  body.sunlight .grade-badge.on{background:#e6f4ea; color:#0a7a2f;}
+  .grade-rod-hint{font-family:'Roboto Mono',monospace; font-size:var(--fs-label); color:var(--ink-dim);}
+  .grade-rod-hint b{color:var(--green);}
+
+  .dock-vals{display:flex; align-items:flex-end; gap:10px;}
+  .dock-sec{flex:0 0 auto; min-width:86px;}
+  .dock-mid{flex:0 0 auto; align-self:center;}
+  .grade-pill{display:inline-flex; align-items:center; gap:5px; min-height:32px; padding:0 10px;
+    border-radius:16px; background:var(--bg); border:1.5px solid var(--line); color:var(--ink-dim);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:11.5px; letter-spacing:.8px;
+    text-transform:uppercase; cursor:pointer; white-space:nowrap; transition:border-color .15s, color .15s, background .15s;}
+  .grade-pill.on{background:var(--panel-2); border-color:var(--hazard-ink); color:var(--hazard-ink);}
+  .grade-pill:active{background:var(--panel-2);}
   .dock-main{flex:1; min-width:0; text-align:right;}
   .dock-lbl{font-size:var(--fs-label); letter-spacing:1.5px; text-transform:uppercase; color:var(--ink-dim);}
   .dock-sec-val{font-family:'Oswald',sans-serif; font-weight:600; font-size:26px; line-height:1.1; color:var(--ink);}
+  .dock-main-btn{display:inline-block; max-width:100%; background:transparent; border:none; padding:0;
+    margin:0; cursor:pointer; text-align:right;}
   .dock-main-val{font-family:'Oswald',sans-serif; font-weight:700; font-size:44px; line-height:1;
     letter-spacing:-1px; color:#5a5f61; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .dock.ready .dock-main-val{color:var(--green);}
   .dock-msg{font-size:var(--fs-hint); color:var(--hazard-ink); line-height:1.35; min-height:1.35em;}
   .dock.ready .dock-msg{color:var(--ink-dim);}
   .dock-actions{display:flex; gap:var(--sp-2);}
-  .dock-save{flex:2 1 0; min-height:52px; background:var(--hazard); color:#1c1e1f; border:none;
+  .dock-save{flex:2 1 0; min-height:50px; background:var(--hazard); color:#1c1e1f; border:none;
     border-radius:var(--r-md); font-family:'Oswald',sans-serif; font-weight:700; font-size:16px;
-    letter-spacing:1.5px; text-transform:uppercase; cursor:pointer; box-shadow:0 3px 0 var(--hazard-deep);}
+    letter-spacing:1.5px; text-transform:uppercase; cursor:pointer; box-shadow:0 3px 0 var(--hazard-deep);
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    transition:transform .08s, box-shadow .08s, filter .12s;}
   .dock-save:active{transform:translateY(2px); box-shadow:0 1px 0 var(--hazard-deep);}
-  .dock-turn{flex:1 1 0; min-height:52px; background:transparent; border:2px solid var(--hazard);
+  .dock-turn{flex:1 1 0; min-height:50px; background:transparent; border:2px solid var(--hazard);
     border-radius:var(--r-md); color:var(--hazard-ink); font-family:'Oswald',sans-serif; font-weight:700;
-    font-size:15px; letter-spacing:1px; text-transform:uppercase; cursor:pointer;}
+    font-size:15px; letter-spacing:1px; text-transform:uppercase; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    transition:background .12s;}
   .dock-turn:active{background:var(--panel-2);}
-  .dock-use{flex:1 1 0; min-height:52px; background:transparent; border:2px solid var(--blue);
+  .dock-use{flex:1 1 0; min-height:50px; background:transparent; border:2px solid var(--blue);
     border-radius:var(--r-md); color:var(--blue); font-family:'Oswald',sans-serif; font-weight:700;
-    font-size:14px; letter-spacing:.8px; text-transform:uppercase; cursor:pointer; padding:0 4px;}
+    font-size:14px; letter-spacing:.8px; text-transform:uppercase; cursor:pointer; padding:0 6px;
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    transition:background .12s;}
   .dock-use:active{background:var(--panel-2);}
   .dock-turn, .dock-use{white-space:nowrap;}
   .dock-turn:disabled, .dock-use:disabled{opacity:.4; cursor:not-allowed; border-color:var(--line); color:var(--ink-dim);}
-  .dock .shots-strip{margin:0; padding:0; background:none; border:none;}
+
+  /* Compact tool actions in % Slope & Vert Offset dock */
+  .dock-sub-actions{display:none; gap:6px;}
+  .dock-sub-actions.show{display:flex;}
+  .dock-sub-btn{flex:1 1 0; min-height:38px; padding:0 8px; border-radius:var(--r-sm);
+    background:var(--bg); border:1.5px solid var(--line); color:var(--ink);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:12.5px; letter-spacing:.8px;
+    text-transform:uppercase; cursor:pointer; display:inline-flex; align-items:center;
+    justify-content:center; gap:5px; white-space:nowrap;}
+  .dock-sub-btn.accent{border-color:var(--blue); color:var(--blue);}
+  .dock-sub-btn.gold{border-color:var(--hazard-ink); color:var(--hazard-ink);}
+  .dock-sub-btn:active{background:var(--panel-2);}
+
+  /* Interactive clickable shots strip in dock */
+  .dock .shots-strip{margin:0; padding:4px 6px; margin-left:-6px; margin-right:-6px;
+    width:calc(100% + 12px); background:transparent; border:none; border-radius:var(--r-sm);
+    cursor:pointer; text-align:left; font-family:inherit; transition:background .12s;}
+  .dock .shots-strip:active{background:var(--panel-2);}
+  .strip-chev{color:var(--ink-dim); margin-left:4px; font-weight:700;}
   /* Leveling-only controls; slope and offset keep the numbers and the strip. */
   .dock.no-actions .dock-actions{display:none;}
+  .dock.no-actions .dock-mid{display:none;}
   /* While a field has focus the keyboard owns most of the screen: keep the
      numbers, drop everything else. */
-  body.typing .dock-actions, body.typing .dock-msg, body.typing .dock .shots-strip{display:none;}
+  body.typing .dock-actions, body.typing .dock-sub-actions, body.typing .dock-msg,
+  body.typing .dock .shots-strip, body.typing .grade-bar{display:none !important;}
   body.typing .dock{padding-bottom:10px;}
   body.typing .dock-main-val{font-size:36px;}
 
+  /* Rod Zoom fine adjustment controls & live calc */
+  .rod-zoom-calc{margin-top:8px; padding:7px 9px; border-radius:var(--r-sm);
+    background:var(--bg); border:1px solid var(--line); font-size:var(--fs-label);
+    color:var(--ink-dim); line-height:1.45;}
+  .rod-zoom-calc b{color:var(--hazard-ink); font-family:'Oswald',sans-serif; font-size:15px;}
+  .rod-zoom-calc .rz-elev{color:var(--green);}
+  .rod-zoom-nudge{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin-top:10px;}
+  .rod-zoom-nudge button{min-height:42px; border-radius:var(--r-sm); background:var(--bg);
+    border:1.5px solid var(--line); color:var(--ink); font-family:'Oswald',sans-serif;
+    font-weight:700; font-size:14px; letter-spacing:.5px; cursor:pointer;}
+  .rod-zoom-nudge button:active{background:var(--panel-2); border-color:var(--hazard-ink);}
+
   /* Save-shot sheet */
   .sheet-modal{position:fixed; inset:0; z-index:4100; display:flex; flex-direction:column;
-    justify-content:flex-end; background:rgba(10,11,12,.72);}
+    justify-content:flex-end; background:rgba(10,11,12,.72); backdrop-filter:blur(2px);}
   .sheet-card{width:100%; max-width:560px; margin:0 auto; max-height:92vh; overflow-y:auto;
     background:var(--panel); border-top:3px solid var(--hazard); border-radius:16px 16px 0 0;
     box-shadow:0 -10px 40px rgba(0,0,0,.5); padding-bottom:var(--sab);}
@@ -939,14 +1161,30 @@
   .sheet-elev{font-family:'Oswald',sans-serif; font-weight:700; font-size:22px; color:var(--green);}
   .sheet-elev.none{color:var(--red); font-size:15px;}
   .sheet-body{padding:0 16px 16px;}
-  .sheet-meta{font-size:var(--fs-hint); color:var(--ink-dim); line-height:1.45; margin-bottom:12px;}
+  .sheet-meta-row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;}
+  .sheet-meta{font-size:var(--fs-hint); color:var(--ink-dim); line-height:1.45; flex:1; min-width:0;}
   .sheet-meta b{color:var(--hazard-ink);}
+  .sheet-job-btn{flex:0 0 auto; min-height:30px; padding:0 9px; border-radius:5px;
+    background:var(--bg); border:1.5px solid var(--line); color:var(--ink);
+    font-family:'Oswald',sans-serif; font-weight:600; font-size:11px; letter-spacing:.8px;
+    text-transform:uppercase; cursor:pointer;}
+  .sheet-job-edit{margin-bottom:11px;}
+  .sheet-err{margin-bottom:10px; padding:9px 11px; border-radius:var(--r-sm);
+    background:var(--red-wash); border:1.5px solid var(--red); color:var(--ink);
+    font-size:var(--fs-hint); line-height:1.4;}
   .sheet-pair{display:flex; gap:10px;}
   .sheet-pair .shot-field{flex:1 1 0; min-width:0;}
   .sheet-body input[type=text]{font-size:20px; padding:11px 12px;}
+  .sta-quick{display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;}
+  .sta-quick:empty{display:none;}
+  .sta-qchip{min-height:30px; padding:0 9px; border-radius:15px; background:var(--bg);
+    border:1px solid var(--line); color:var(--ink-dim); font-family:'Roboto Mono',monospace;
+    font-size:11px; cursor:pointer;}
+  .sta-qchip b{color:var(--hazard-ink);}
+  .sta-qchip:active{background:var(--panel-2); color:var(--ink);}
   .desc-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
   .desc-chips:empty{display:none;}
-  .desc-chip{min-height:40px; padding:0 13px; border-radius:20px; background:var(--panel-2);
+  .desc-chip{min-height:38px; padding:0 12px; border-radius:19px; background:var(--panel-2);
     border:1px solid var(--line); color:var(--ink); font-family:'Roboto Mono',monospace;
     font-size:var(--fs-label); cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .desc-chip:active{background:var(--line);}
@@ -955,6 +1193,85 @@
   .sheet-cancel{flex:1 1 0; min-height:48px; background:transparent; border:2px solid var(--line);
     border-radius:8px; color:var(--ink); font-family:'Oswald',sans-serif; font-weight:600;
     font-size:14px; letter-spacing:1px; text-transform:uppercase; cursor:pointer;}
+
+  /* Enhanced Shot Log rows: expandable audit trail + Edit & Delete buttons */
+  .shot-row{flex-direction:column; gap:0; padding:0; overflow:hidden;}
+  .shot-row-top{display:flex; justify-content:space-between; align-items:flex-start; width:100%;
+    padding:9px 8px 9px 11px; gap:4px;}
+  .shot-data{flex:1; min-width:0; cursor:pointer; text-align:left; background:transparent;
+    border:none; padding:0; font:inherit; color:inherit;}
+  .shot-row-btns{display:flex; align-items:center; flex:0 0 auto; margin:-6px -4px -6px 0;}
+  .shot-edit{background:transparent; border:none; color:var(--ink-dim); cursor:pointer;
+    min-width:40px; min-height:44px; display:flex; align-items:center; justify-content:center;
+    border-radius:var(--r-sm); padding:0;}
+  .shot-edit:active{background:var(--panel-2); color:var(--hazard-ink);}
+  .shot-del{margin:0; min-width:40px;}
+  .shot-detail{display:none; width:100%; padding:8px 11px 10px; background:var(--panel-2);
+    border-top:1px solid var(--line); font-size:var(--fs-label); color:var(--ink-dim); line-height:1.55;}
+  .shot-row.expanded .shot-detail{display:block;}
+  .shot-detail b{color:var(--ink);}
+  .shot-detail-acts{display:flex; gap:5px; margin-top:7px; flex-wrap:wrap;}
+  .shot-detail-acts button{min-height:32px; padding:0 8px; border-radius:5px; background:var(--bg);
+    border:1px solid var(--line); color:var(--ink); font-family:'Oswald',sans-serif; font-weight:600;
+    font-size:11px; letter-spacing:.6px; text-transform:uppercase; cursor:pointer; white-space:nowrap;}
+  .shot-detail-acts button:active{background:var(--panel);}
+  .shots-export-row{display:flex; gap:8px; margin-top:14px;}
+  .shots-export-row .export-btn{margin-top:0; flex:1; width:auto; display:inline-flex; align-items:center;
+    justify-content:center; gap:7px;}
+  .shots-export-row .export-btn.secondary{width:auto; flex:0 0 auto; padding:13px 16px; color:var(--ink);
+    border-color:var(--line);}
+  .shots-section.pulse-hi{border-color:var(--hazard-ink); transition:border-color .4s;}
+
+  /* Custom In-App Confirm Dialog (replaces jarring native browser confirm()) */
+  .confirm-modal{position:fixed; inset:0; z-index:5500; display:flex; align-items:center;
+    justify-content:center; padding:20px; background:rgba(10,11,12,.82); backdrop-filter:blur(2px);}
+  .confirm-card{width:100%; max-width:390px; background:var(--panel); border:2px solid var(--line);
+    border-radius:14px; box-shadow:0 14px 44px rgba(0,0,0,.6); overflow:hidden;}
+  .confirm-card.danger{border-color:var(--red);}
+  .confirm-head{padding:15px 18px 10px; font-family:'Oswald',sans-serif; font-weight:700;
+    font-size:19px; letter-spacing:.8px; text-transform:uppercase; color:var(--ink);}
+  .confirm-body{padding:0 18px 16px; font-size:13.5px; color:var(--ink-dim); line-height:1.55;
+    white-space:pre-line;}
+  .confirm-body b{color:var(--ink);}
+  .confirm-warn{margin-top:10px; padding:9px 11px; border-radius:var(--r-sm); background:var(--red-wash);
+    border:1px solid var(--red); color:var(--ink); font-size:12.5px; line-height:1.45;}
+  .confirm-btns{display:flex; gap:8px; padding:0 18px 16px;}
+  .confirm-btns button{flex:1; min-height:46px; border-radius:8px; font-family:'Oswald',sans-serif;
+    font-weight:700; font-size:14px; letter-spacing:1px; text-transform:uppercase; cursor:pointer;}
+  .confirm-cancel{background:transparent; border:2px solid var(--line); color:var(--ink);}
+  .confirm-ok{background:var(--hazard); border:none; color:#1c1e1f; box-shadow:0 2px 0 var(--hazard-deep);}
+  .confirm-card.danger .confirm-ok{background:var(--red); color:#fff; box-shadow:none;}
+
+  /* Non-blocking Toast Feedback */
+  .toast{position:fixed; left:50%; top:calc(12px + var(--sat)); transform:translate(-50%, -16px);
+    z-index:5600; width:max-content; max-width:calc(100vw - 24px); background:#1c1e1f; color:#f3f1ea;
+    border:2px solid var(--green); border-radius:10px; padding:8px 12px;
+    box-shadow:0 8px 26px rgba(0,0,0,.55); display:flex; align-items:center; gap:10px;
+    font-size:13px; line-height:1.35; opacity:0; pointer-events:none;
+    transition:opacity .18s ease, transform .18s ease;}
+  #toastText{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  body.sunlight .toast{background:#141414; color:#fff; border-color:var(--hazard);}
+  .toast.show{opacity:1; transform:translate(-50%, 0); pointer-events:auto;}
+  .toast-act{flex:0 0 auto; min-height:30px; padding:0 10px; border-radius:6px;
+    background:var(--hazard); color:#1c1e1f; border:none; font-family:'Oswald',sans-serif;
+    font-weight:700; font-size:12px; letter-spacing:.8px; text-transform:uppercase; cursor:pointer;}
+
+  /* Desktop pointer hover polish */
+  @media (hover: hover){
+    .chip-change:hover, .bm-pill:hover, .bm-fchip:hover, .desc-chip:hover,
+    .sheet-cancel:hover, .dock-sub-btn:hover, .reset:hover, .shot-edit:hover,
+    .rod-zoom-nudge button:hover, .frac-chip:hover, .grade-pill:hover{
+      border-color:var(--hazard-ink);
+    }
+    .dock-save:hover{filter:brightness(1.04);}
+    .dock-turn:hover:not(:disabled){background:var(--panel-2);}
+    .dock-use:hover:not(:disabled){background:var(--panel-2);}
+    .dock .shots-strip:hover{background:var(--panel-2);}
+    .export-btn:hover{background:rgba(95,208,122,.1);}
+    .export-btn.secondary:hover{background:var(--panel-2); border-color:var(--hazard-ink);}
+    .input-clear:hover{background:var(--panel-2); color:var(--ink);}
+    .tool-tabs button:not(.active):hover{background:rgba(28,30,31,.08);}
+  }
 
   /* ===== Motion ===== */
   /* Six animations were declared `infinite` with no escape hatch, including the
@@ -967,39 +1284,51 @@
   }
 
   /* ===== Breakpoints ===== */
-  /* "CONCRETE 8′" needs ~78px of Oswald 600 against the 62–76px a four-up
-     segmented control gets on phones up to ~390px, so the pipe toggle wrapped
-     mid-word on every mainstream handset — and worse offline, where the
-     fallback sans is not condensed. */
   @media (max-width:390px){
-    .src-mode button{font-size:11px; letter-spacing:.5px; padding:10px 2px;}
-    .pipe-chips button{font-size:12px; letter-spacing:0;}
+    .src-mode button{font-size:11px; letter-spacing:.5px; padding:9px 2px;}
+    .pipe-chips button{font-size:11px; letter-spacing:0;}
     .dock-turn, .dock-use{font-size:13px; letter-spacing:.3px;}
+    .grade-pill{padding:0 8px; font-size:10.5px;}
     .settings-block{flex-direction:column;}
     .use-btns button{flex:1 1 100%;}
   }
-  /* fitRods() steps, only when the rods alone cannot make room. */
-  .fit-1 .dock-msg, .fit-1 .bm-chip .tile-lbl{display:none;}
-  .fit-2 .rod-tile .rod-hint-text{display:none;}
-  .fit-2 .rod-tile .rod-hint{min-height:0;}   /* Undo still appears here after a drag */
-  .fit-2 .rod-left{gap:4px;}
-  .fit-2 .tile{margin-bottom:6px;}
-  .fit-2 .rod-left input{font-size:22px; padding:6px 10px;}
+  @media (max-width:350px){
+    .bs-lock-btn span{display:none;}
+    .bs-lock-btn{padding:0 6px;}
+    .rod-tile .lbl{letter-spacing:.7px; font-size:10px;}
+    .dock-sec{min-width:68px;}
+    .dock-save{font-size:14px; letter-spacing:1px;}
+  }
   /* Short screens (iPhone SE/8 class): give the space to the two rods. The
      benchmark row above already says what the backsight is on. */
-  /* Keyed to the same window height fitRods() sizes for (a class, not a
-     max-height query), so the two can never disagree when a browser's
-     toolbars slide in and out. */
   .fit-short header{padding-top:calc(6px + var(--sat));}
   .fit-short .tool-tabs{margin-top:6px;}
   .fit-short .tool-tabs button{min-height:40px;}
   .fit-short .wrap{padding-top:8px;}
   .fit-short .tile{padding:8px 10px;}
   .fit-short .rod-sub{display:none;}
-  .fit-short .rod-left input{padding:9px 12px;}
+  .fit-short .rod-left input{padding:9px 36px 9px 12px;}
+  /* fitRods() steps, only when the rods alone cannot make room. Declared after
+     .fit-short so compact step-2 rules always win on ultra-short viewports. */
+  .fit-1 .dock-msg, .fit-1 .bm-chip .tile-lbl{display:none;}
+  .fit-2 .rod-tile .rod-hint-text{display:none;}
+  .fit-2 .rod-tile .rod-hint{min-height:0;}   /* Undo still appears here after a drag */
+  .fit-2 .rod-left{gap:3px;}
+  .fit-2 .tile{margin-bottom:5px; padding:6px 10px;}
+  .fit-2 .rod-tile .lbl{margin-bottom:2px;}
+  .fit-2 .rod-left input{font-size:21px; padding:6px 34px 6px 10px;}
+  .fit-2 .bs-lock-btn{min-height:22px; padding:0 5px; font-size:10px;}
+  .fit-2 .bm-chip{padding:6px 10px;}
+  .fit-2 .bm-chip .chip-badge{width:34px; height:34px; font-size:13px;}
+  .fit-2 .bm-chip .chip-change{min-height:36px; padding:0 10px;}
+  .fit-2 .dock{padding:7px 14px calc(6px + var(--sab));}
+  .fit-2 .dock-inner{gap:5px;}
+  .fit-2 .dock-main-val{font-size:36px;}
+  .fit-2 .dock-sec-val{font-size:22px;}
+  .fit-2 .dock-save, .fit-2 .dock-turn, .fit-2 .dock-use{min-height:42px;}
+  .fit-2 .dock .shots-strip{padding:1px 6px;}
   @media (min-width:820px){
-    .wrap{max-width:680px;}
-    .dock-inner{max-width:680px;}
+    .head-inner, .wrap, .dock-inner{max-width:680px;}
     .result .r-big{font-size:64px;}
     .card .hint{font-size:var(--fs-sm);}
   }
@@ -1007,28 +1336,39 @@
 </head>
 <body>
 <header>
-  <div class="head-row">
-    <h1 class="title">Site Level<span class="sr-only"> Calculator</span></h1>
-    <!-- Setup number, always in view: a turn changes the HI everything hangs off. -->
-    <span class="setup-tag" id="setupTag">Setup 1</span>
-    <!-- Sunlight is the one preference that gets flipped mid-task (a cloud moves),
-         so it needs to be reachable without scrolling to the settings block. -->
-    <button class="sun-quick" id="sunQuick" data-act="toggleSun"
-            aria-pressed="false" aria-label="Toggle sunlight high-contrast theme"
-            title="Sunlight mode">☀️</button>
+  <div class="head-inner">
+    <div class="head-row">
+      <h1 class="title">Site Level<span class="sr-only"> Calculator</span></h1>
+      <!-- Setup number, always in view: a turn changes the HI everything hangs off. -->
+      <span class="setup-tag" id="setupTag">Setup 1</span>
+      <!-- Sunlight is the one preference that gets flipped mid-task (a cloud moves),
+           so it needs to be reachable without scrolling to the settings block.
+           Uses a crisp monochrome SVG so it never disappears yellow-on-yellow. -->
+      <button type="button" class="sun-quick" id="sunQuick" data-act="toggleSun"
+              aria-pressed="false" aria-label="Toggle sunlight high-contrast theme"
+              title="Sunlight mode">
+        <svg class="ico ico-lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>
+      </button>
+    </div>
+    <!-- The three tools are the app's top-level choice, so they are tabs here
+         rather than a toggle buried inside the Step 1 card. -->
+    <nav class="tool-tabs" role="group" aria-label="Tool">
+      <button type="button" id="main-level" class="active" data-act="setMainMode" data-arg="level" aria-pressed="true">Site Level</button>
+      <button type="button" id="main-slope" data-act="setMainMode" data-arg="slope" aria-pressed="false">% Slope</button>
+      <button type="button" id="main-offset" data-act="setMainMode" data-arg="offset" aria-pressed="false">Vert Offset</button>
+    </nav>
   </div>
-  <!-- The three tools are the app's top-level choice, so they are tabs here
-       rather than a toggle buried inside the Step 1 card. -->
-  <nav class="tool-tabs" role="group" aria-label="Tool">
-    <button id="main-level" class="active" data-act="setMainMode" data-arg="level" aria-pressed="true">Site Level</button>
-    <button id="main-slope" data-act="setMainMode" data-arg="slope" aria-pressed="false">% Slope</button>
-    <button id="main-offset" data-act="setMainMode" data-arg="offset" aria-pressed="false">Vert Offset</button>
-  </nav>
 </header>
 
 <!-- Single polite announcer for every computed result. Debounced in script, so
      it speaks the settled number instead of one per keystroke. -->
 <div class="sr-only" id="liveAnnounce" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Non-blocking field feedback toast -->
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
+  <span id="toastText"></span>
+  <button type="button" class="toast-act" id="toastActBtn" style="display:none;"></button>
+</div>
 
 <div class="wrap">
 
@@ -1076,14 +1416,37 @@
   <section class="tile" id="bmPickTile">
     <div class="lbl tile-head"><span>Benchmark / known elevation</span> <span class="abbr">BM</span></div>
     <div class="src-mode submode" id="levelSubMode" role="group" aria-label="Elevation source">
-      <button id="src-db" class="active" data-act="setSource" data-arg="db" aria-pressed="true">Choose Benchmark</button>
-      <button id="src-manual" data-act="setSource" data-arg="manual" aria-pressed="false">Manual</button>
+      <button type="button" id="src-db" class="active" data-act="setSource" data-arg="db" aria-pressed="true">Choose Benchmark</button>
+      <button type="button" id="src-manual" data-act="setSource" data-arg="manual" aria-pressed="false">Manual</button>
     </div>
 
     <!-- FROM LIST view -->
     <div id="dbView">
+      <div class="bm-recent" id="bmRecent" role="group" aria-label="Recent benchmarks"></div>
+      <div id="bmSearchBlock">
+        <div class="bm-search-row">
+          <span class="bm-search-ico" aria-hidden="true">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          </span>
+          <label class="sr-only" for="bmSearch">Search benchmarks by ID or elevation</label>
+          <input type="text" id="bmSearch" inputmode="search" autocomplete="off"
+                 placeholder="Search ID or elev (e.g. 408, CSP)…" oninput="onBmSearchInput(this.value)">
+          <button type="button" class="input-clear" id="bmSearchClear" data-act="clearBmSearch" aria-label="Clear benchmark search">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="bm-filter-chips" id="bmFilterChips" role="group" aria-label="Filter benchmarks by series">
+          <button type="button" class="bm-fchip active" id="bmf-all" data-act="setBmFilter" data-arg="all" aria-pressed="true">All</button>
+          <button type="button" class="bm-fchip" id="bmf-AN" data-act="setBmFilter" data-arg="AN" aria-pressed="false">AN</button>
+          <button type="button" class="bm-fchip" id="bmf-CSP" data-act="setBmFilter" data-arg="CSP" aria-pressed="false">CSP</button>
+          <button type="button" class="bm-fchip" id="bmf-TBM" data-act="setBmFilter" data-arg="TBM" aria-pressed="false">TBM</button>
+          <button type="button" class="bm-fchip" id="bmf-other" data-act="setBmFilter" data-arg="other" aria-pressed="false">DB / Hub</button>
+        </div>
+      </div>
+
       <div class="field">
         <label class="lbl" for="bmSelect"><span id="bmLabel">Choose Benchmark</span> <span class="abbr" id="bmCount"></span></label>
+        <div id="bmFilteredList" class="bm-filtered" style="display:none;"></div>
         <div id="bmPicker">
           <select class="bm-select" id="bmSelect" onchange="onBmPick()"></select>
         </div>
@@ -1094,7 +1457,10 @@
       </div>
 
       <div class="gps-row" id="gpsRow">
-        <button class="gps-btn" id="gpsBtn" data-act="toggleGps" aria-pressed="false">📍 Sort by GPS</button>
+        <button type="button" class="gps-btn" id="gpsBtn" data-act="toggleGps" aria-pressed="false">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+          <span>Sort by GPS</span>
+        </button>
         <div class="gps-status" id="gpsStatus">GPS off — list sorted alphabetically.</div>
       </div>
       <div class="gps-minimap" id="gpsMinimap" style="display:none;">
@@ -1122,29 +1488,50 @@
     <div id="manualView" style="display:none;">
       <div class="field">
         <label class="lbl" for="bmManual">Benchmark Elevation <span class="abbr">BM Elev</span></label>
-        <input type="number" id="bmManual" inputmode="decimal" placeholder="0.00"
-               data-persist data-reset oninput="calc()">
+        <div class="signed-row">
+          <button type="button" class="sign-btn" id="signBtn-bmManual" data-act="signToggle" data-arg="bmManual" aria-label="Toggle negative for manual benchmark">+</button>
+          <input type="text" id="bmManual" inputmode="decimal" placeholder="0.00"
+                 data-persist data-reset data-signed oninput="onBmManualInput()">
+        </div>
       </div>
+      <div class="frac-note" id="bmFracNote" role="alert" style="display:none;">
+        ⚠ <b>Fractions are not accepted here</b> — enter decimal feet.
+      </div>
+      <button type="button" class="bm-use-manual" id="bmUseManualBtn" data-act="useManualBm" style="display:none;">✓ Use this elevation</button>
     </div>
     <button type="button" class="bm-change" id="bmKeepBtn" data-act="closeBmPicker" style="display:none;"></button>
   </section>
 
   <div id="levelingFields">
-    <!-- Backsight over foresight, as in the mockup: each card is one row,
-         reading on the left, rod on the right. Each .rod-widget is the v1.06
-         widget, unchanged; fitRods() only sets the height of its window onto
-         the rod so both cards fit on screen, and double-tap still opens the
-         full 2x rod. -->
+    <!-- Backsight over foresight: each card is one row, reading on the left,
+         rod on the right. Each .rod-widget is the v1.06 widget, unchanged;
+         fitRods() only sets the height of its window onto the rod so both
+         cards fit on screen, and double-tap opens the full 2x rod. -->
     <div class="rod-stack">
       <section class="tile rod-tile" id="bsTile">
         <div class="rod-row">
           <div class="rod-left">
-            <label class="lbl" for="bs"><span><b class="step-num">1</b> Backsight</span> <span class="abbr">BS +</span></label>
-            <input type="number" id="bs" inputmode="decimal" placeholder="0.00"
-                   data-persist data-reset oninput="calc()">
+            <div class="lbl">
+              <label for="bs"><b class="step-num">1</b> Backsight</label>
+              <span class="rod-lbl-right">
+                <button type="button" class="bs-lock-btn" id="bsLockBtn" data-act="toggleBsLock"
+                        aria-pressed="false" title="Lock backsight to protect HI">
+                  <svg class="ico" style="width:12px;height:12px;" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.6"/></svg>
+                  <span id="bsLockLbl">Lock</span>
+                </button>
+                <span class="abbr">BS +</span>
+              </span>
+            </div>
+            <div class="rod-input-wrap">
+              <input type="number" id="bs" inputmode="decimal" placeholder="0.00"
+                     data-persist data-reset oninput="onRodTextInput('bs')">
+              <button type="button" class="input-clear" id="bsClearBtn" data-act="clearField" data-arg="bs" aria-label="Clear backsight">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
             <div class="rod-sub" id="bsSub">Rod on the benchmark</div>
             <div class="rod-hint" data-rod="bs">
-              <span class="rod-hint-text">↕ <b>Drag rod</b> to match — <b>double-tap</b> to zoom</span>
+              <span class="rod-hint-text">↕ <b>Drag rod</b> · <b>double-tap</b> 2×</span>
               <button type="button" class="rod-undo" data-act="undoRodDrag" data-arg="bs" hidden></button>
             </div>
           </div>
@@ -1161,11 +1548,16 @@
         <div class="rod-row">
           <div class="rod-left">
             <label class="lbl" for="fs"><span><b class="step-num">2</b> Foresight</span> <span class="abbr">FS −</span></label>
-            <input type="number" id="fs" inputmode="decimal" placeholder="0.00"
-                   data-persist data-reset oninput="calc()">
-            <div class="rod-sub">Rod on the new point</div>
+            <div class="rod-input-wrap">
+              <input type="number" id="fs" inputmode="decimal" placeholder="0.00"
+                     data-persist data-reset oninput="onRodTextInput('fs')">
+              <button type="button" class="input-clear" id="fsClearBtn" data-act="clearField" data-arg="fs" aria-label="Clear foresight">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="rod-sub" id="fsSub">Rod on the new point</div>
             <div class="rod-hint" data-rod="fs">
-              <span class="rod-hint-text">↕ <b>Drag rod</b> to match — <b>double-tap</b> to zoom</span>
+              <span class="rod-hint-text">↕ <b>Drag rod</b> · <b>double-tap</b> 2×</span>
               <button type="button" class="rod-undo" data-act="undoRodDrag" data-arg="fs" hidden></button>
             </div>
           </div>
@@ -1224,34 +1616,40 @@
       <button type="button" id="goal-slope" class="active" data-act="setSlopeGoal" data-arg="slope" aria-pressed="true">Find Slope %</button>
       <button type="button" id="goal-elev" data-act="setSlopeGoal" data-arg="elev" aria-pressed="false">Find Elevation</button>
     </div>
-    <div class="tile-pair">
-      <section class="tile" id="elevAField">
-        <label class="lbl" for="slopeElevA">Elev A · start</label>
-        <div class="signed-row">
-          <button type="button" class="sign-btn" id="signBtn-slopeElevA" data-act="signToggle" data-arg="slopeElevA" aria-label="Toggle negative for Elevation A">+</button>
-          <input type="text" id="slopeElevA" inputmode="decimal" placeholder="0.00"
-                 data-persist data-reset data-signed oninput="onSlopeElevInput('slopeElevA')">
-        </div>
-      </section>
-      <section class="tile" id="elevBField">
-        <label class="lbl" for="slopeElevB">Elev B · end</label>
-        <div class="signed-row">
-          <button type="button" class="sign-btn" id="signBtn-slopeElevB" data-act="signToggle" data-arg="slopeElevB" aria-label="Toggle negative for Elevation B">+</button>
-          <input type="text" id="slopeElevB" inputmode="decimal" placeholder="0.00"
-                 data-persist data-reset data-signed oninput="onSlopeElevInput('slopeElevB')">
-        </div>
-      </section>
-      <section class="tile" id="slopePctField" style="display:none;">
-        <label class="lbl" for="slopePct">Known slope <span class="abbr">− falls</span></label>
-        <div class="signed-row">
-          <button type="button" class="sign-btn" id="signBtn-slopePct" data-act="signToggle" data-arg="slopePct" aria-label="Toggle negative slope">+</button>
-          <div class="pct-wrap">
-            <input type="text" id="slopePct" inputmode="decimal" placeholder="0.00"
-                   data-persist data-reset data-signed oninput="onSlopeElevInput('slopePct')">
-            <span class="pct-suffix" aria-hidden="true">%</span>
+    <div class="slope-pair-wrap">
+      <div class="tile-pair">
+        <section class="tile" id="elevAField">
+          <label class="lbl" for="slopeElevA">Elev A · start</label>
+          <div class="signed-row">
+            <button type="button" class="sign-btn" id="signBtn-slopeElevA" data-act="signToggle" data-arg="slopeElevA" aria-label="Toggle negative for Elevation A">+</button>
+            <input type="text" id="slopeElevA" inputmode="decimal" placeholder="0.00"
+                   data-persist data-reset data-signed oninput="onSlopeElevInput('slopeElevA')">
           </div>
-        </div>
-      </section>
+        </section>
+        <section class="tile" id="elevBField">
+          <label class="lbl" for="slopeElevB">Elev B · end</label>
+          <div class="signed-row">
+            <button type="button" class="sign-btn" id="signBtn-slopeElevB" data-act="signToggle" data-arg="slopeElevB" aria-label="Toggle negative for Elevation B">+</button>
+            <input type="text" id="slopeElevB" inputmode="decimal" placeholder="0.00"
+                   data-persist data-reset data-signed oninput="onSlopeElevInput('slopeElevB')">
+          </div>
+        </section>
+        <section class="tile" id="slopePctField" style="display:none;">
+          <label class="lbl" for="slopePct">Known slope <span class="abbr">− falls</span></label>
+          <div class="signed-row">
+            <button type="button" class="sign-btn" id="signBtn-slopePct" data-act="signToggle" data-arg="slopePct" aria-label="Toggle negative slope">+</button>
+            <div class="pct-wrap">
+              <input type="text" id="slopePct" inputmode="decimal" placeholder="0.00"
+                     data-persist data-reset data-signed oninput="onSlopeElevInput('slopePct')">
+              <span class="pct-suffix" aria-hidden="true">%</span>
+            </div>
+          </div>
+        </section>
+      </div>
+      <button type="button" class="swap-ab-btn" id="swapABBtn" data-act="swapSlopeElevs"
+              aria-label="Swap Elevation A and Elevation B" title="Swap Elev A and B">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16l-4-4 4-4M3 12h18M17 8l4 4-4 4"/></svg>
+      </button>
     </div>
     <div class="frac-note" id="slopeFracNote" role="alert" style="display:none;">
       ⚠ <b>Fractions are not accepted here</b> — enter decimal feet.
@@ -1299,6 +1697,13 @@
         <button type="button" id="pipe-concrete" data-act="setPipeMode" data-arg="concrete" aria-pressed="false" aria-label="Concrete, 8 foot sticks">Conc. 8′</button>
         <button type="button" id="pipe-sewer" data-act="setPipeMode" data-arg="sewer" aria-pressed="false" aria-label="Sewer, 14 foot sticks">Sewer 14′</button>
         <button type="button" id="pipe-hppp" data-act="setPipeMode" data-arg="hppp" aria-pressed="false" aria-label="HPPP, 20 foot sticks">HPPP 20′</button>
+        <button type="button" id="pipe-custom" data-act="setPipeMode" data-arg="custom" aria-pressed="false" aria-label="Custom stick length">Custom</button>
+      </div>
+      <div class="pipe-custom-row" id="pipeCustomRow" style="display:none;">
+        <label for="pipeCustomLen">Stick length</label>
+        <input type="number" id="pipeCustomLen" inputmode="decimal" min="1" max="100" step="0.5" value="12"
+               data-persist oninput="slopeCalc()">
+        <span>ft per stick</span>
       </div>
     </div>
   </div>
@@ -1318,9 +1723,19 @@
 
     <!-- Pipe invert table (only when a pipe type is selected) -->
     <div class="pipe-card" id="pipeResult" style="display:none;">
-      <div class="pipe-head">Pipe Inverts <span class="pipe-tag" id="pipeStickLabel">8 ft</span></div>
+      <div class="pipe-head">
+        <div class="pipe-head-left">Pipe Inverts <span class="pipe-tag" id="pipeStickLabel">8 ft</span></div>
+        <button type="button" class="pipe-rod-pill on" id="pipeRodToggle" data-act="togglePipeRod"
+                aria-pressed="true" style="display:none;">Rod @ HI</button>
+      </div>
       <div id="pipeBody"></div>
-      <button class="export-btn" id="pipeExportBtn" data-act="exportPipe" style="display:none;">📤 Share Pipe Table</button>
+      <div class="pipe-btn-row" id="pipeBtnRow" style="display:none;">
+        <button type="button" class="export-btn" id="pipeExportBtn" data-act="exportPipe">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          <span>Share Pipe Table</span>
+        </button>
+        <button type="button" class="export-btn secondary" id="pipeCopyBtn" data-act="copyPipeTable">Copy</button>
+      </div>
     </div>
   </div>
 
@@ -1337,6 +1752,7 @@
     <section class="tile">
       <div class="lbl" id="offRowsLbl">Offsets (stack top → down) <span class="abbr">± FT / IN</span></div>
       <div class="off-rows" id="offRows" role="group" aria-labelledby="offRowsLbl"></div>
+      <button type="button" class="off-add-btn" id="offAddBtn" data-act="addOffsetRow">+ Add offset row</button>
       <div class="frac-note" id="offFracNote" role="alert" style="display:none;">
         ⚠ <b>Fractions are not accepted here</b> — enter the decimal.
         <div class="frac-keys">
@@ -1345,6 +1761,18 @@
           <span class="frac-key">⅜ = .375</span><span class="frac-key">½ = .5</span>
           <span class="frac-key">⅝ = .625</span><span class="frac-key">¾ = .75</span>
           <span class="frac-key">⅞ = .875</span>
+        </div>
+      </div>
+      <div class="frac-pad" id="offFracPad" role="group" aria-label="Quick inch fractions">
+        <div class="frac-pad-lbl"><span>Quick inch fractions</span><span id="fracPadTarget">adds to active row</span></div>
+        <div class="frac-pad-btns">
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.125" aria-label="Add one eighth inch"><b>⅛</b><span>.125</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.25" aria-label="Add one quarter inch"><b>¼</b><span>.25</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.375" aria-label="Add three eighths inch"><b>⅜</b><span>.375</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.5" aria-label="Add one half inch"><b>½</b><span>.5</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.625" aria-label="Add five eighths inch"><b>⅝</b><span>.625</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.75" aria-label="Add three quarters inch"><b>¾</b><span>.75</span></button>
+          <button type="button" class="frac-chip" data-act="applyFracChip" data-arg="0.875" aria-label="Add seven eighths inch"><b>⅞</b><span>.875</span></button>
         </div>
       </div>
       <div class="off-hint">Each offset stacks on the one above. Toggle <b>−/+</b> for down/up and <b>in/ft</b> per row.</div>
@@ -1360,7 +1788,7 @@
       <div class="r-unit">feet</div>
     </div>
     <div class="pipe-card">
-      <div class="pipe-head">Offset Steps</div>
+      <div class="pipe-head"><div class="pipe-head-left">Offset Steps</div></div>
       <div id="offsetBody"></div>
     </div>
   </div>
@@ -1369,20 +1797,21 @@
        Below the tools, not above them: at the top it pushed the foresight
        rod off the screen until it was dismissed. -->
   <div class="install-tip" id="installTip" style="display:none;">
-    <div class="install-tip-head">📲 Add this tool to your home screen</div>
+    <div class="install-tip-head">Add this tool to your home screen</div>
     <div class="install-tip-body" id="installTipBody"></div>
-    <button class="install-tip-btn" data-act="dismissInstallTip">Got it</button>
+    <button type="button" class="install-tip-btn" data-act="dismissInstallTip">Got it</button>
   </div>
 
-  <button class="reset" data-act="resetAll">Clear All</button>
+  <button type="button" class="reset" data-act="resetAll">Clear All</button>
 
   <!-- SURVEY SHOT LOG. Shots are taken from the Save shot button in the dock;
        what stays here is the run-level Job and the log itself. -->
   <div class="shots-section" id="shotsSection">
-    <div class="shots-title">📋 Survey Shot Log</div>
-    <div class="shots-hint">Tap <b>+ Save shot</b> in the bar at the bottom to log the current elevation. Each shot
-      stores the benchmark, backsight, HI and foresight alongside the elevation, so the office can re-reduce it.
-      Export the whole run as a CSV to email.</div>
+    <div class="shots-title">
+      <svg class="ico ico-md" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h4"/></svg>
+      Survey Shot Log
+    </div>
+    <div class="shots-hint">Tap <b>+ Save shot</b> in the bar at the bottom to log the current elevation. Tap any row to inspect its derivation (BM, BS, HI, FS) or edit its notes.</div>
 
     <div class="shot-field">
       <label class="lbl" for="shotJob">Job / Area <span class="abbr">stamped on every shot</span></label>
@@ -1392,26 +1821,35 @@
     <div class="shots-list-head">
       <span>Saved shots: <b id="shotsCount">0</b></span>
       <span class="shots-clear-group">
-        <button class="shots-clear" data-act="clearExportedShots" id="clearExportedBtn">Clear exported</button>
-        <button class="shots-clear" data-act="clearShots">Clear all</button>
+        <button type="button" class="shots-clear" data-act="clearExportedShots" id="clearExportedBtn">Clear exported</button>
+        <button type="button" class="shots-clear" data-act="clearShots">Clear all</button>
       </span>
     </div>
     <div class="shots-list" id="shotsList"></div>
 
-    <button class="export-btn" data-act="exportShots">📤 Export &amp; Email CSV</button>
+    <div class="shots-export-row">
+      <button type="button" class="export-btn" data-act="exportShots">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        <span>Export &amp; Email CSV</span>
+      </button>
+      <button type="button" class="export-btn secondary" id="copyCsvBtn" data-act="copyShotsCsv">Copy CSV</button>
+    </div>
   </div>
 
   <!-- Preferences. Set-once, so they sit below the work rather than above it. -->
   <div class="settings-block">
     <div class="setting-row" id="sunSettingRow">
-      <span class="setting-label" id="sunLbl">☀️ Sunlight</span>
-      <button class="switch" id="sunSwitch" data-act="toggleSun" role="switch" aria-checked="false" aria-labelledby="sunLbl">
+      <span class="setting-label" id="sunLbl">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>
+        Sunlight
+      </span>
+      <button type="button" class="switch" id="sunSwitch" data-act="toggleSun" role="switch" aria-checked="false" aria-labelledby="sunLbl">
         <span class="switch-knob"></span>
       </button>
     </div>
     <div class="setting-row" id="rodSettingRow">
       <span class="setting-label" id="rodLbl">Rod guides</span>
-      <button class="switch on" id="rodSwitch" data-act="toggleRods" role="switch" aria-checked="true" aria-labelledby="rodLbl">
+      <button type="button" class="switch on" id="rodSwitch" data-act="toggleRods" role="switch" aria-checked="true" aria-labelledby="rodLbl">
         <span class="switch-knob"></span>
       </button>
     </div>
@@ -1432,31 +1870,63 @@
        updateDock() from the same numbers the cards above use. -->
   <div class="dock" id="dock">
     <div class="dock-inner">
+      <!-- Expandable Cut/Fill Grade Check bar (0px when closed) -->
+      <div class="grade-bar" id="gradeBar" style="display:none;">
+        <div class="grade-row">
+          <label class="grade-row-lbl" for="targetElev">Target</label>
+          <button type="button" class="sign-btn" id="signBtn-targetElev" data-act="signToggle" data-arg="targetElev" aria-label="Toggle negative target elevation">+</button>
+          <input type="text" id="targetElev" inputmode="decimal" placeholder="design elev"
+                 data-persist data-reset data-signed oninput="onTargetElevInput()">
+          <button type="button" class="grade-close" id="gradeCloseBtn" data-act="clearTargetElev"
+                  aria-label="Clear and close grade check" title="Clear target">✕</button>
+        </div>
+        <div class="grade-out" id="gradeOut"></div>
+      </div>
+
       <div class="dock-vals">
         <div class="dock-sec">
           <div class="dock-lbl" id="dockSecLbl">HI</div>
           <div class="dock-sec-val" id="dockSecVal">—</div>
         </div>
+        <div class="dock-mid">
+          <button type="button" class="grade-pill" id="gradeToggleBtn" data-act="toggleGradeCheck"
+                  aria-pressed="false" title="Check cut or fill against a target elevation">
+            <svg class="ico" style="width:13px;height:13px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            <span id="gradePillLbl">Cut/Fill</span>
+          </button>
+        </div>
         <div class="dock-main">
           <div class="dock-lbl" id="dockMainLbl">Elevation</div>
-          <div class="dock-main-val" id="dockMainVal">—</div>
+          <button type="button" class="dock-main-btn" id="dockMainBtn" data-act="copyDockResult"
+                  title="Tap to copy result">
+            <div class="dock-main-val" id="dockMainVal">—</div>
+          </button>
         </div>
       </div>
       <div class="dock-msg" id="dockMsg"></div>
       <div class="dock-actions" id="dockActions">
-        <button type="button" class="dock-save" data-act="openShotSheet">+ Save shot</button>
+        <button type="button" class="dock-save" data-act="openShotSheet">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Save shot</span>
+        </button>
         <button type="button" class="dock-turn" id="turnBtn" data-act="turnPoint" disabled
-                aria-label="Turn point: move the level up">↺ Turn</button>
+                aria-label="Turn point: move the level up">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Turn</span>
+        </button>
         <button type="button" class="dock-use" id="dockUseSlope" data-act="useElev" data-arg="slopeElevA" disabled
-                aria-label="Use this elevation as Slope A">→ Slope</button>
+                aria-label="Use this elevation as Slope A">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <span>Slope</span>
+        </button>
       </div>
-      <!-- Saved-shot count + backup state. Lives outside the log so it survives a
-           mode switch, and so the destructive button always sits beside the truth
-           about whether the data has been exported. -->
-      <div class="shots-strip" id="shotsStrip">
-        <span><b id="shotsCountStrip">0</b> <span id="shotsWordStrip">shots</span><span id="stripJob"></span></span>
+      <!-- Compact secondary actions when in % Slope or Vert Offset -->
+      <div class="dock-sub-actions" id="dockSubActions"></div>
+      <!-- Saved-shot count + backup state. Interactive button to jump straight to Shot Log. -->
+      <button type="button" class="shots-strip" id="shotsStrip" data-act="jumpToLog" aria-label="Jump to Survey Shot Log">
+        <span><b id="shotsCountStrip">0</b> <span id="shotsWordStrip">shots</span><span id="stripJob"></span><span class="strip-chev" aria-hidden="true">›</span></span>
         <span class="export-stamp never" id="exportStamp">never exported</span>
-      </div>
+      </button>
     </div>
   </div>
 
@@ -1468,7 +1938,7 @@
   <div class="map-modal-card">
     <div class="map-modal-head">
       <span id="mapModalTitle">Nearby Benchmarks</span>
-      <button class="map-close" data-act="closeMapModal" aria-label="Close map">✕</button>
+      <button type="button" class="map-close" data-act="closeMapModal" aria-label="Close map">✕</button>
     </div>
     <div class="map-modal-body" id="mapModalBody">
       <div id="leafletMap" class="leaflet-map" style="display:none;"></div>
@@ -1485,7 +1955,7 @@
   <div class="rod-zoom-card">
     <div class="rod-zoom-head">
       <span id="rodZoomTitle">Rod at 2×</span>
-      <button class="map-close" data-act="closeRodZoom" aria-label="Close rod zoom">✕</button>
+      <button type="button" class="map-close" data-act="closeRodZoom" aria-label="Close rod zoom">✕</button>
     </div>
     <div class="rod-zoom-body">
       <div class="rod-widget rod-widget-zoom" id="rodZoomWidget" data-scale="2"></div>
@@ -1493,15 +1963,21 @@
         <div class="rod-zoom-cap">Reading</div>
         <div class="rod-zoom-val" id="rodZoomVal">—</div>
         <div class="rod-zoom-ftin" id="rodZoomFtIn"></div>
-        <div class="rod-zoom-hint">↕ Drag the rod. The red line is the level's line of sight.</div>
+        <div class="rod-zoom-calc" id="rodZoomCalc" style="display:none;"></div>
+        <div class="rod-zoom-nudge" role="group" aria-label="Fine rod adjustment">
+          <button type="button" data-act="nudgeRod" data-arg="-0.01" aria-label="Decrease by 0.01 foot">−.01</button>
+          <button type="button" data-act="nudgeRod" data-arg="0.01" aria-label="Increase by 0.01 foot">+.01</button>
+          <button type="button" data-act="nudgeRod" data-arg="-0.10" aria-label="Decrease by 0.10 foot">−.10</button>
+          <button type="button" data-act="nudgeRod" data-arg="0.10" aria-label="Increase by 0.10 foot">+.10</button>
+        </div>
+        <div class="rod-zoom-hint">↕ Drag rod or nudge by hundredths.</div>
       </div>
     </div>
-    <button class="rod-zoom-done" data-act="closeRodZoom">Done</button>
+    <button type="button" class="rod-zoom-done" data-act="closeRodZoom">Done</button>
   </div>
 </div>
 
-<!-- Save shot. The per-point fields, one tap from the dock instead of a long
-     scroll down to the log. Same inputs, ids and masks as before. -->
+<!-- Save / edit shot sheet. -->
 <div class="sheet-modal" id="shotSheet" style="display:none;" role="dialog" aria-modal="true"
      aria-labelledby="shotSheetTitle" data-close="closeShotSheet">
   <div class="sheet-card">
@@ -1509,38 +1985,61 @@
     <div class="sheet-head">
       <span id="shotSheetTitle">Save shot</span>
       <span class="sheet-elev" id="sheetElev">—</span>
-      <button class="map-close" data-act="closeShotSheet" aria-label="Close without saving">✕</button>
+      <button type="button" class="map-close" data-act="closeShotSheet" aria-label="Close without saving">✕</button>
     </div>
     <div class="sheet-body">
-      <div class="sheet-meta" id="sheetMeta"></div>
+      <div class="sheet-meta-row">
+        <div class="sheet-meta" id="sheetMeta"></div>
+        <button type="button" class="sheet-job-btn" id="sheetJobBtn" data-act="toggleSheetJobEdit">Set job</button>
+      </div>
+      <div class="sheet-job-edit" id="sheetJobWrap" style="display:none;">
+        <label class="lbl" for="sheetJobInput">Job / Area <span class="abbr">for this run</span></label>
+        <input type="text" id="sheetJobInput" inputmode="text" placeholder="e.g. Basin 3 storm run" oninput="onSheetJobInput()">
+      </div>
+      <div class="sheet-err" id="sheetErr" role="alert" style="display:none;"></div>
       <div class="sheet-pair">
         <div class="shot-field">
           <label class="lbl" for="shotStation">Station <span class="abbr">#####+##</span></label>
           <input type="text" id="shotStation" inputmode="decimal" maxlength="11" placeholder="###+##"
-                 data-persist oninput="onStationInput(this)" onblur="onStationBlur(this)">
+                 data-persist oninput="onStationInput(this); clearSheetErr();" onblur="onStationBlur(this)">
+          <div class="sta-quick" id="staQuick" role="group" aria-label="Quick station shortcuts"></div>
         </div>
         <div class="shot-field">
           <label class="lbl" for="shotOffset">Offset <span class="abbr">FT</span></label>
           <input type="text" id="shotOffset" inputmode="decimal" maxlength="8" placeholder="0.00"
-                 data-persist oninput="onOffsetInput(this)" onblur="onOffsetBlur(this)">
+                 data-persist oninput="onOffsetInput(this); clearSheetErr();" onblur="onOffsetBlur(this)">
         </div>
       </div>
       <div class="shot-field" role="group" aria-labelledby="sideLbl">
         <div class="lbl" id="sideLbl">Side of Baseline <span class="abbr">req. with offset</span></div>
         <div class="side-toggle">
-          <button id="side-left" data-act="setSide" data-arg="Left" aria-pressed="false" disabled>◀ Left</button>
-          <button id="side-right" data-act="setSide" data-arg="Right" aria-pressed="false" disabled>Right ▶</button>
+          <button type="button" id="side-left" data-act="setSide" data-arg="Left" aria-pressed="false" disabled>◀ Left</button>
+          <button type="button" id="side-right" data-act="setSide" data-arg="Right" aria-pressed="false" disabled>Right ▶</button>
         </div>
       </div>
       <div class="shot-field">
         <label class="lbl" for="shotDesc">Description</label>
-        <input type="text" id="shotDesc" inputmode="text" placeholder="e.g. top of curb, invert, finish grade" data-persist>
+        <input type="text" id="shotDesc" inputmode="text" placeholder="e.g. top of curb, invert, grade"
+               data-persist oninput="clearSheetErr()">
         <div class="desc-chips" id="descChips" role="group" aria-label="Quick descriptions"></div>
       </div>
       <div class="sheet-btns">
         <button type="button" class="sheet-cancel" data-act="closeShotSheet">Cancel</button>
-        <button type="button" class="save-shot-btn" data-act="saveShotFromSheet">Save to log</button>
+        <button type="button" class="save-shot-btn" id="sheetSaveBtn" data-act="saveShotFromSheet">Save to log</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Accessible in-app confirm dialog -->
+<div class="confirm-modal" id="confirmModal" style="display:none;" role="dialog" aria-modal="true"
+     aria-labelledby="confirmTitle" data-close="confirmCancel">
+  <div class="confirm-card" id="confirmCard">
+    <div class="confirm-head" id="confirmTitle">Confirm</div>
+    <div class="confirm-body" id="confirmBody"></div>
+    <div class="confirm-btns">
+      <button type="button" class="confirm-cancel" id="confirmCancelBtn" data-act="confirmCancel">Cancel</button>
+      <button type="button" class="confirm-ok" id="confirmOkBtn" data-act="confirmAccept">Continue</button>
     </div>
   </div>
 </div>
@@ -1554,77 +2053,48 @@
       <span class="whatsnew-ver" id="whatsnewVer"></span>
     </div>
     <div class="whatsnew-body">
-      <p><b>Site Level Calculator v1.07</b> — the same tools, laid out so you stop scrolling:</p>
+      <p><b>Site Level Calculator v1.08</b> — field speed, accuracy fixes, and grade checking:</p>
       <ul>
-        <li><b>The answer stays on screen</b> — HI and the elevation now sit in a bar pinned to the bottom,
-          right under your rod readings, instead of halfway down the page. It shows % slope or the target
-          elevation when you're in those tools.</li>
-        <li><b>Save shot is in that bar</b> — it opens a panel with Station, Offset, Side and Description,
-          plus one-tap picks from the descriptions you've already used today. The shot log, Job and Export
-          are still further down the page.</li>
-        <li><b>Turn is in that bar too</b>, next to Save shot.</li>
-        <li><b>Site Level / % Slope / Vert Offset are tabs in the header</b> now, instead of a toggle inside
-          Step 1.</li>
-        <li><b>Once you pick a benchmark it shrinks to one line</b> — its id, elevation and datum, with a
-          <b>Change</b> button. The box you need to fill next is outlined in yellow.</li>
-        <li><b>Backsight and foresight both fit on one screen</b> — each is one card, reading on the left and
-          rod on the right, so both are visible and draggable without scrolling. On shorter phones the rod's window is a little shorter — same rod face, same
-          ticks — and <b>double-tap</b> still opens it full height at 2×.</li>
-        <li><b>→ Slope</b> in the bottom bar carries the elevation straight into Slope A.</li>
-        <li><b>The rod is unchanged</b> — same face, same drag, same double-tap zoom.</li>
+        <li><b>Fixed 2× rod zoom alignment</b> — the zoomed rod previously positioned itself before the modal
+          finished opening, offsetting the crosshair by ~0.28 ft until you dragged. It now opens dead-on,
+          shows live HI/Elevation beside it, and adds <b>±.01 / ±.10</b> nudge buttons.</li>
+        <li><b>Cut / Fill grade check + on-rod target line</b> — tap <b>Cut/Fill</b> in the bottom bar to enter
+          a target elevation. See instant <b>CUT / FILL / ON GRADE</b>, the exact on-grade rod reading, and a
+          green dashed target mark right on the Foresight rod.</li>
+        <li><b>Backsight lock &amp; one-tap clear</b> — tap <b>Lock</b> on Backsight once HI is set so gloved hands
+          never bump it while shooting multiple foresights. Clear BS or FS in one tap with <b>✕</b>.</li>
+        <li><b>Search &amp; filter benchmarks</b> — search 59 monuments by ID or elevation, filter by series
+          (<b>AN / CSP / TBM</b>), tap recent benchmarks, and fold Manual benchmarks to one row too (with a <b>+/−</b> sign key).</li>
+        <li><b>Pipe Inverts upgrades</b> — added <b>Custom</b> stick lengths, <b>Swap A ↔ B</b>, Copy table, and a live
+          <b>Rod @ HI</b> column when your level HI is set.</li>
+        <li><b>Vert Offset upgrades</b> — one-tap <b>⅛″–⅞″</b> fraction chips, cleaner progressive rows, and live
+          <b>Rod @ HI</b> plus <b>→ Grade Check</b> carry-over.</li>
+        <li><b>Faster Shot Log</b> — tap the bottom shot strip to jump straight to the log, edit the Job or quick-step
+          Stations right inside Save Shot, tap any saved shot to inspect its derivation or <b>Edit</b> notes, and Copy CSV in one tap.</li>
+        <li><b>Crisp high-contrast icons</b> — replaced low-contrast yellow emojis (like the header Sun button) with sharp vector icons across Dark and Sunlight modes.</li>
+      </ul>
+      <p><b>Still in from v1.07</b>:</p>
+      <ul>
+        <li><b>The answer stays on screen</b> — HI and the elevation sit in a bar pinned to the bottom,
+          right under your rod readings. Site Level / % Slope / Vert Offset are tabs in the header, and both
+          backsight and foresight rods fit on one screen without scrolling.</li>
       </ul>
       <p><b>Still in from v1.06</b>:</p>
       <ul>
-        <li><b>The export receipt tells the truth now</b> — it used to count shots, so deleting two and
-          taking two more made it read "exported" for shots that had never left the phone. Each shot now
-          carries its own state: exported rows show a green <b>✓</b>, and <b>Clear exported</b> deletes
-          only those, leaving anything not yet backed up on the phone.</li>
-        <li><b>A resting glove no longer edits the rod</b> — every pixel of contact used to write straight
-          through, so a brush turned 5.20 into 5.21 silently. It now takes a deliberate drag, and an
-          <b>↺ Undo</b> appears under the rod with the reading you had before.</li>
-        <li><b>Turn points read correctly in the CSV</b> — setups 2, 3 and 4 of a run all claimed to be tied
-          straight to the original benchmark. A turned setup now says which setup it came off and where the
-          run started.</li>
-        <li><b>Fractions are caught instead of mangled</b> — typing <b>6-3/8</b> used to become <b>638</b>.
-          The field is flagged red with the conversions listed, and inches entries echo back as a tape
-          reading (<b>6.38 in ⟶ 6⅜″</b>).</li>
-        <li><b>GPS stops when the phone goes in your pocket</b> — the receiver kept running at full accuracy
-          against a screen nobody was looking at. It picks straight back up when you pull the phone out.</li>
+        <li><b>Per-shot export receipts</b> — exported rows show a green <b>✓</b>, and <b>Clear exported</b> leaves
+          unbacked-up shots untouched.</li>
+        <li><b>Glove-safe rod drag + Undo</b> — drags engage after 8 px and offer <b>↺ Undo</b>.</li>
+        <li><b>Turn point chain tracking</b> — setups 2, 3 and 4 record which setup they turned off and where the run started.</li>
+        <li><b>Fraction guard &amp; battery-safe GPS</b> — catches mangled tape fractions and suspends GPS while backgrounded.</li>
       </ul>
       <p><b>Still in from v1.05</b>:</p>
       <ul>
-        <li><b>The rod face is now the actual rod</b> — measured off a photo of the crew's own rod, bar by
-          bar. Five bars per tenth instead of hairlines, the whole-foot step, the small repeated
-          <b>2FT</b> tags, and numerals at their true size.</li>
-        <li><b>The tapered bar tips mean something</b> — on each tenth the long bar tapers <i>down</i>, so you
-          read its <b>top</b> edge; the half-tenth bar tapers <i>up</i>, so you read its <b>bottom</b> edge. That is
-          how you tell which edge of a bar is the graduation.</li>
-        <li><b>Double-tap the rod to zoom</b> — it opens at 2×, big enough to read the hundredth. Drag it
-          there and the reading follows; <b>Done</b> or the back gesture closes it.</li>
-        <li><b>The title is no longer hidden</b> behind the status bar on an installed phone, and the
-          <b>rod guides are back on</b> for everyone.</li>
-      </ul>
-      <p><b>Still in from v1.04</b>:</p>
-      <ul>
-        <li><b>Offsets and stations are no longer capped</b> — offsets past 99 ft and stations past 999+99
-          used to be silently rescaled as you typed (<b>125</b> became <b>12.50</b>). They are entered as typed now.</li>
-        <li><b>Shots record their whole derivation</b> — benchmark, BM elevation, backsight, HI and foresight
-          are stored and exported next to the answer, so a run can be re-checked in the office.</li>
-        <li><b>Turn points</b> — a new <b>↺ Turn</b> button carries the shot you just took forward as the next
-          setup's benchmark, and every shot is stamped with its setup number.</li>
-        <li><b>Nothing important deletes without asking</b> — Clear All and the per-shot ✕ now confirm, and
-          the ✕ is a full-size target instead of a thumbnail.</li>
-        <li><b>It tells you when it can't save</b> — if phone storage is blocked or full, a red bar says so
-          instead of the app quietly dropping every shot.</li>
-        <li><b>Works fully offline</b> — the map library and fonts ship with the app now, and a weak signal
-          can no longer leave you on a blank screen.</li>
-        <li><b>Sunlight mode reads properly</b> — the gold text, the active tab and the GPS button were all
-          below contrast standards in bright light, and the whole small-text layer is now larger in that mode.</li>
-        <li><b>Pinch-zoom works</b> — zoom was disabled app-wide.</li>
+        <li><b>True rod face</b> — measured off the crew's fiberglass rod (five bars per tenth, mirrored tapered tips,
+          whole-foot step, repeated <b>2FT</b> tags) with double-tap 2× zoom.</li>
       </ul>
       <p class="whatsnew-foot">Always verify against control and double-check critical shots.</p>
     </div>
-    <button class="whatsnew-btn" data-act="dismissWhatsNew">Got it</button>
+    <button type="button" class="whatsnew-btn" data-act="dismissWhatsNew">Got it</button>
   </div>
 </div>
 
@@ -1633,10 +2103,20 @@
   // Single source of truth. sw.js derives its cache name from the ?v= on its
   // registration URL, the What's New gate compares against this, and the footer
   // and bug-report mailto both print it — so there is nothing left to hand-sync.
-  const APP_VERSION = '1.07';
+  const APP_VERSION = '1.08';
   // One list, referenced by the bug footer, the CSV mail fallback and the share
   // sheet text. A forwarding alias would be better still than two people.
   const CONTACT = ['dbertaut@rngd.com', 'fchavez@rngd.com'];
+
+  // Crisp inline SVG icons (monochrome currentColor so contrast holds in Dark & Sunlight)
+  const ICO = {
+    sun:    '<svg class="ico ico-lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>',
+    moon:   '<svg class="ico ico-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>',
+    lock:   '<svg class="ico" style="width:12px;height:12px;" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    unlock: '<svg class="ico" style="width:12px;height:12px;" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.6"/></svg>',
+    pin:    '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>',
+    edit:   '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>'
+  };
 
   const BENCHMARKS = [
     {id:"AN01", n:523297.978, e:3680949.529, elev:6.46},
@@ -1771,8 +2251,18 @@
   // "turn from AN01" — reading as four independent ties to the same monument
   // instead of one chain three turns long.
   let runOriginId = '';
+  let bmSearchQuery = '';
+  let bmFilterPrefix = 'all';
+  let bsLocked = false;
+  let gradeCheckOpen = false;
+  let pipeShowRod = true;
+  let offsetLast = null;
+  let offActiveIdx = 0;
+  let offExtraRows = 0;
+  let editingShotId = null;
+  let shotDraftBackup = null;
 
-  // ===== Screen-reader announcements =====
+  // ===== Screen-reader announcements, toast & clipboard =====
   // One polite live region for the whole app. Debounced, so it speaks the
   // settled value rather than one utterance per keystroke — and kept separate
   // from the visible result so the visual update is never delayed.
@@ -1784,6 +2274,96 @@
     if(immediate){ el.textContent = msg; return; }
     announceTimer = setTimeout(() => { el.textContent = msg; }, 450);
   }
+
+  let toastTimer = null;
+  let toastActionCb = null;
+  function showToast(msg, actLabel, actFn){
+    const el = document.getElementById('toast');
+    const txt = document.getElementById('toastText');
+    const btn = document.getElementById('toastActBtn');
+    if(!el || !txt) return;
+    txt.textContent = msg;
+    toastActionCb = (actLabel && typeof actFn === 'function') ? actFn : null;
+    if(btn){
+      if(toastActionCb){
+        btn.textContent = actLabel;
+        btn.style.display = 'inline-block';
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, toastActionCb ? 5200 : 3000);
+  }
+  function hideToast(){
+    const el = document.getElementById('toast');
+    if(el) el.classList.remove('show');
+    clearTimeout(toastTimer);
+    toastActionCb = null;
+  }
+  const _toastBtn = document.getElementById('toastActBtn');
+  if(_toastBtn) _toastBtn.addEventListener('click', () => {
+    const cb = toastActionCb;
+    hideToast();
+    if(cb) cb();
+  });
+
+  async function copyText(text, okMsg){
+    try {
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast(okMsg || 'Copied');
+      announce(okMsg || 'Copied', true);
+      return true;
+    } catch(e){
+      showToast('Could not copy on this device');
+      return false;
+    }
+  }
+
+  // Accessible in-app confirmation modal (replaces jarring native browser confirm())
+  let confirmResolver = null;
+  function appConfirm(opts){
+    const modal = document.getElementById('confirmModal');
+    const card  = document.getElementById('confirmCard');
+    const title = document.getElementById('confirmTitle');
+    const body  = document.getElementById('confirmBody');
+    const okBtn = document.getElementById('confirmOkBtn');
+    const cnBtn = document.getElementById('confirmCancelBtn');
+    if(!modal || !card) return Promise.resolve(window.confirm((opts.title ? opts.title + '\n\n' : '') + (opts.body || '')));
+    if(confirmResolver){ confirmResolver(false); confirmResolver = null; }
+    card.classList.toggle('danger', !!opts.danger);
+    title.textContent = opts.title || 'Confirm';
+    body.innerHTML = escapeHtml(opts.body || '') +
+      (opts.warn ? ('<div class="confirm-warn">' + escapeHtml(opts.warn) + '</div>') : '');
+    okBtn.textContent = opts.okLabel || 'Continue';
+    cnBtn.textContent = opts.cancelLabel || 'Cancel';
+    return new Promise(resolve => {
+      confirmResolver = resolve;
+      openModalEl(modal);
+    });
+  }
+  function resolveConfirm(ans){
+    const modal = document.getElementById('confirmModal');
+    const res = confirmResolver;
+    confirmResolver = null;
+    if(modal && modal.style.display !== 'none') closeModalEl(modal);
+    if(res) res(ans);
+  }
+  function confirmAccept(){ resolveConfirm(true); }
+  function confirmCancel(){ resolveConfirm(false); }
 
   // ===== Louisiana South Zone (NAD83) — Lambert Conformal Conic 2SP =====
   // EPSG:3452 — output in US Survey Feet
@@ -1903,11 +2483,14 @@
     else setSource(lastLevelSource || 'db');
   }
   function setSource(s){
+    const prev = source;
     source = s;
     if(s === 'db' || s === 'manual') lastLevelSource = s;
     const isSlope  = (s === 'slope');
     const isOffset = (s === 'offset');
     const isLevel  = !isSlope && !isOffset;
+    // Switching explicitly to Manual from DB opens the manual input cleanly
+    if(s === 'manual' && prev === 'db' && turnCount === 0) bmPickerOpen = true;
     // Main toggle
     setTab('main-level', isLevel);
     setTab('main-slope', isSlope);
@@ -1929,36 +2512,125 @@
     document.getElementById('shotsSection').style.display    = isLevel  ? 'block' : 'none';
     // Grade-rod guides only apply to leveling
     document.getElementById('rodSettingRow').style.display   = isLevel ? 'flex' : 'none';
-    // Step 1 card title & hint adapt to mode
-    const tag = document.getElementById('step1Tag');
-    const title = document.getElementById('step1Title');
-    const hint = document.getElementById('step1Hint');
-    if(!tag || !title || !hint){
-      // v1.07 layout: no Step 1 card heading to retitle.
-    } else if(isSlope){
-      tag.textContent = 'Tool · % Slope';
-      title.textContent = 'Percent Slope Calculator';
-      hint.textContent = 'Enter two elevations and the horizontal distance between them. Result is the grade in percent (and ratio).';
-    } else if(isOffset){
-      tag.textContent = 'Tool · Vert Offset';
-      title.textContent = 'Vertical Offset Elevation';
-      hint.textContent = 'Enter a known elevation (e.g. an invert), then stack up to 5 offsets in feet or inches to get each target elevation below or above it.';
-    } else {
-      tag.textContent = 'Step 1 · Set HI';
-      // Of the 59 entries, 36 are permanent control (AN / CSP / DB / TempHub)
-      // and only 23 are actually TBMs, so calling the whole list "TBM" was a
-      // category error — and one that trains bad field notes, since QA treats
-      // expendable temporary marks and permanent control very differently.
-      title.textContent = 'Benchmark / Known Elevation';
-      hint.textContent = 'Pick a benchmark from the list, or key in a known elevation. Then shoot a backsight on it. HI = BM Elev + Backsight.';
+    if(s === 'manual'){
+      gpsWasUsedForSelection = false;
+      syncManualBtn();
     }
-    if(s === 'manual') gpsWasUsedForSelection = false;
     if(isSlope) slopeCalc(); else if(isOffset) offsetCalc(); else calc();
     saveState();
   }
 
-  // ===== Dropdown =====
-  // Main entry point — chooses dropdown (GPS off) or 5-nearest cards (GPS on).
+  // ===== Dropdown, Search, Series Filter & Recent Benchmarks =====
+  const RECENT_BM_KEY = 'sitelevel_recent_bms';
+  function getRecentBms(){
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_BM_KEY) || '[]');
+      if(!Array.isArray(arr)) return [];
+      return arr.filter(id => BENCHMARKS.some(b => b.id === id)).slice(0, 4);
+    } catch(e){ return []; }
+  }
+  function recordRecentBm(id){
+    if(!id || !BENCHMARKS.some(b => b.id === id)) return;
+    const list = [id].concat(getRecentBms().filter(x => x !== id)).slice(0, 4);
+    try { localStorage.setItem(RECENT_BM_KEY, JSON.stringify(list)); } catch(e){}
+    renderRecentBms();
+  }
+  function renderRecentBms(){
+    const host = document.getElementById('bmRecent');
+    if(!host) return;
+    if(gpsOn && phoneSP){ host.innerHTML = ''; return; }
+    const recent = getRecentBms();
+    if(!recent.length){ host.innerHTML = ''; return; }
+    host.innerHTML = '<span class="bm-recent-lbl">Recent</span>';
+    recent.forEach(id => {
+      const b = BENCHMARKS.find(x => x.id === id);
+      if(!b) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bm-pill';
+      btn.dataset.act = 'pickRecentBm';
+      btn.dataset.arg = b.id;
+      btn.innerHTML = escapeHtml(b.id) + ' <span class="bp-el">' + fmtElev(b.elev) + '</span>';
+      host.appendChild(btn);
+    });
+  }
+  function pickRecentBm(id){
+    if(!id || !BENCHMARKS.some(b => b.id === id)) return;
+    selectedBmId = id;
+    gpsWasUsedForSelection = false;
+    bmPickerOpen = false;
+    recordRecentBm(id);
+    renderBmPicker(true);
+    calc();
+    saveState();
+    announce('Benchmark ' + id + ' selected');
+  }
+
+  function bmMatchesFilter(b, query, prefix){
+    if(prefix && prefix !== 'all'){
+      if(prefix === 'other'){
+        if(/^(AN|CSP|TBM)/i.test(b.id)) return false;
+      } else {
+        if(!new RegExp('^' + prefix, 'i').test(b.id)) return false;
+      }
+    }
+    const q = String(query || '').trim().toLowerCase();
+    if(!q) return true;
+    const idLow = b.id.toLowerCase();
+    const idCompact = idLow.replace(/\s+/g, '');
+    const qCompact = q.replace(/\s+/g, '');
+    return idLow.indexOf(q) !== -1 || idCompact.indexOf(qCompact) !== -1 || fmtElev(b.elev).indexOf(q) !== -1;
+  }
+
+  function onBmSearchInput(valStr){
+    bmSearchQuery = valStr || '';
+    const clr = document.getElementById('bmSearchClear');
+    if(clr) clr.classList.toggle('show', bmSearchQuery.length > 0);
+    renderBmPicker(true);
+  }
+  function clearBmSearch(){
+    bmSearchQuery = '';
+    const inp = document.getElementById('bmSearch');
+    if(inp){ inp.value = ''; inp.focus(); }
+    const clr = document.getElementById('bmSearchClear');
+    if(clr) clr.classList.remove('show');
+    renderBmPicker(true);
+  }
+  function setBmFilter(prefix){
+    bmFilterPrefix = prefix || 'all';
+    ['all','AN','CSP','TBM','other'].forEach(k => setTab('bmf-' + k, bmFilterPrefix === k));
+    renderBmPicker(true);
+  }
+
+  function syncManualBtn(){
+    const btn = document.getElementById('bmUseManualBtn');
+    const el = document.getElementById('bmManual');
+    if(!btn || !el) return;
+    const v = parseFloat(el.value);
+    const ok = !isNaN(v) && el.dataset.mangled !== '1';
+    btn.style.display = ok ? 'block' : 'none';
+  }
+  function onBmManualInput(){
+    const el = document.getElementById('bmManual');
+    if(!el) return;
+    flagMangledEntry(el, sanitizeDecimal(el, true));
+    updateFracNote('bmFracNote', ['bmManual']);
+    updateSignBtn('bmManual');
+    syncManualBtn();
+    calc();
+  }
+  function useManualBm(){
+    const el = document.getElementById('bmManual');
+    if(!el || el.dataset.mangled === '1') return;
+    const v = parseFloat(el.value);
+    if(isNaN(v)) return;
+    bmPickerOpen = false;
+    calc();
+    saveState();
+    announce('Manual benchmark set to ' + fmtElev(v) + ' feet');
+  }
+
+  // Main entry point — chooses dropdown/filtered cards (GPS off) or 5-nearest cards (GPS on).
   // A phone fix coarser than this cannot distinguish neighbouring monuments,
   // so the app stops claiming a "nearest" at all.
   const GPS_TRUST_M = 20;
@@ -1978,13 +2650,19 @@
 
   function renderBmPicker(force){
     const container = document.getElementById('bmPicker');
+    const filteredEl = document.getElementById('bmFilteredList');
+    const searchBlock = document.getElementById('bmSearchBlock');
     const labelEl = document.getElementById('bmLabel');
     const countEl = document.getElementById('bmCount');
     if(bmTouchActive && !force) return;   // never rebuild under an active tap
 
     renderBmMeta();
+    renderRecentBms();
 
     if(gpsOn && phoneSP){
+      if(searchBlock) searchBlock.style.display = 'none';
+      if(filteredEl) filteredEl.style.display = 'none';
+      container.style.display = 'block';
       // GPS ON: show the nearest few as live-updating cards (or just the
       // selected one). Ranking is by CLUSTER, not by individual monument.
       const poor = gpsFixIsPoor();
@@ -2012,9 +2690,6 @@
       displayList.forEach(entry => {
         const cluster = entry.c;
         const dir = compassDir(cluster.e - phoneSP.e, cluster.n - phoneSP.n);
-        // A cluster of one behaves exactly as before; a cluster of several is
-        // never given a rank number or a "Nearest" badge, because GPS cannot
-        // tell its members apart.
         const ambiguous = cluster.members.length > 1;
         const isNearest = !poor && !ambiguous && cluster === nearestKey && !filteredToSelected;
         cluster.members.forEach(b => {
@@ -2067,10 +2742,6 @@
       container.appendChild(cards);
 
       if(filteredToSelected){
-        // Deselect used to be the whole card body — and since the card is the
-        // only place the id and elevation are shown, it is a natural thing to
-        // touch to double-check. With GPS on, an accidental deselect could also
-        // put the benchmark out of reach if the crew had walked past it.
         const change = document.createElement('button');
         change.type = 'button';
         change.className = 'bm-change';
@@ -2084,9 +2755,14 @@
         container.appendChild(note);
       }
     } else {
-      // GPS OFF: show the full dropdown of all benchmarks
-      labelEl.textContent = 'Choose Benchmark';
-      countEl.textContent = BENCHMARKS.length + ' loaded';
+      // GPS OFF: show search + filter chips, filtered cards when active, else full dropdown
+      if(searchBlock) searchBlock.style.display = 'block';
+      const filtering = bmSearchQuery.trim() !== '' || bmFilterPrefix !== 'all';
+      const matches = filtering
+        ? BENCHMARKS.filter(b => bmMatchesFilter(b, bmSearchQuery, bmFilterPrefix))
+        : BENCHMARKS;
+
+      // Always keep #bmSelect in DOM for native selection & accessibility
       container.innerHTML = '';
       const sel = document.createElement('select');
       sel.className = 'bm-select';
@@ -2103,6 +2779,60 @@
         sel.appendChild(opt);
       });
       container.appendChild(sel);
+
+      if(filtering && filteredEl){
+        labelEl.textContent = 'Matching Benchmarks';
+        countEl.textContent = matches.length + ' of ' + BENCHMARKS.length;
+        container.style.display = 'none';
+        filteredEl.style.display = 'flex';
+        filteredEl.innerHTML = '';
+        if(!matches.length){
+          filteredEl.innerHTML = '<div class="bm-no-match">No benchmarks match "' + escapeHtml(bmSearchQuery.trim()) + '".</div>';
+        } else {
+          matches.forEach(b => {
+            const cl = clusterOf(b.id);
+            const ambiguous = cl && cl.members.length > 1;
+            const others = ambiguous ? cl.members.filter(m => m.id !== b.id) : [];
+            const isSelected = b.id === selectedBmId;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bm-card' + (isSelected ? ' selected' : '');
+            btn.style.width = '100%';
+            btn.style.textAlign = 'left';
+            btn.style.fontFamily = 'inherit';
+            btn.style.color = 'inherit';
+            btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            const typeTag = '<span class="bc-type">' + escapeHtml(bmType(b.id)) + '</span>';
+            const clusterNote = ambiguous
+              ? '<div class="bc-cluster">⚠ Co-located with ' + others.map(m => escapeHtml(m.id) + ' (' + fmtElev(m.elev) + ')').join(', ') + '</div>'
+              : '';
+            btn.innerHTML =
+              '<div class="bc-main">' +
+                '<div class="bc-id">' + escapeHtml(b.id) + typeTag + '</div>' +
+                clusterNote +
+              '</div>' +
+              '<div class="bc-loc">' +
+                '<div class="bc-dir" style="font-size:17px;">' + fmtElev(b.elev) + '</div>' +
+                '<div class="bc-dist">ft</div>' +
+              '</div>';
+            btn.addEventListener('click', () => {
+              selectedBmId = b.id;
+              gpsWasUsedForSelection = false;
+              bmPickerOpen = false;
+              recordRecentBm(b.id);
+              renderBmPicker(true);
+              calc();
+              saveState();
+            });
+            filteredEl.appendChild(btn);
+          });
+        }
+      } else {
+        labelEl.textContent = 'Choose Benchmark';
+        countEl.textContent = BENCHMARKS.length + ' loaded';
+        container.style.display = 'block';
+        if(filteredEl) filteredEl.style.display = 'none';
+      }
     }
   }
 
@@ -2139,6 +2869,7 @@
       selectedBmId = id;
       gpsWasUsedForSelection = gpsOn && !!id;
       bmPickerOpen = false;
+      recordRecentBm(id);
     }
     renderBmPicker(true); // re-render so the selected card highlights green
     updateGpsUi();     // minimap hides when selected, reappears when unselected (do this first)
@@ -2152,7 +2883,7 @@
     if(!sel) return;
     const id = sel.value;
     selectedBmId = id || null;
-    if(id) bmPickerOpen = false;
+    if(id){ bmPickerOpen = false; recordRecentBm(id); }
     gpsWasUsedForSelection = gpsOn && !!id;
     calc();
     saveState();
@@ -2361,25 +3092,52 @@
   // when this inline script runs. Every map path is user-triggered and re-checks.
   function hasLeaflet(){ return typeof L !== 'undefined'; }
 
-  // ===== Modal plumbing =====
-  // Both overlays were plain divs toggled with style.display: no dialog role,
-  // no Escape (the file had zero keydown listeners), no focus move or restore,
-  // and the ~50 controls behind an 82%-opaque backdrop stayed in the tab order.
-  let modalReturnFocus = null;
+  // ===== Modal plumbing (stack-safe, full header+wrap inert, scroll-lock & focus trap) =====
+  const modalStack = [];
+  function modalFocusables(el){
+    return Array.from(el.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'))
+      .filter(n => n.offsetParent !== null);
+  }
   function openModalEl(el){
-    modalReturnFocus = document.activeElement;
+    if(!el) return;
+    const prev = modalStack.length ? modalStack[modalStack.length - 1] : null;
+    if(prev && prev.el === el) return;
+    const returnFocus = document.activeElement;
+    if(prev) prev.el.setAttribute('inert', '');
+    else {
+      const header = document.querySelector('header');
+      const wrap = document.querySelector('.wrap');
+      if(header) header.setAttribute('inert', '');
+      if(wrap) wrap.setAttribute('inert', '');
+      document.body.style.overflow = 'hidden';
+    }
+    el.removeAttribute('inert');
     el.style.display = 'flex';
-    const wrap = document.querySelector('.wrap');
-    if(wrap) wrap.setAttribute('inert', '');
-    const first = el.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-    (first || el).focus({ preventScroll: true });
+    modalStack.push({ el, returnFocus });
+    const list = modalFocusables(el);
+    (list[0] || el).focus({ preventScroll: true });
   }
   function closeModalEl(el){
+    if(!el) return;
     el.style.display = 'none';
-    const wrap = document.querySelector('.wrap');
-    if(wrap) wrap.removeAttribute('inert');
-    if(modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus({ preventScroll: true });
-    modalReturnFocus = null;
+    const idx = modalStack.findIndex(m => m.el === el);
+    let returnFocus = null;
+    if(idx !== -1){
+      returnFocus = modalStack[idx].returnFocus;
+      modalStack.splice(idx, 1);
+    }
+    if(modalStack.length){
+      modalStack[modalStack.length - 1].el.removeAttribute('inert');
+    } else {
+      const header = document.querySelector('header');
+      const wrap = document.querySelector('.wrap');
+      if(header) header.removeAttribute('inert');
+      if(wrap) wrap.removeAttribute('inert');
+      document.body.style.overflow = '';
+    }
+    if(returnFocus && returnFocus.focus && document.contains(returnFocus)){
+      returnFocus.focus({ preventScroll: true });
+    }
   }
   function openMapModal(){
     if(!phoneSP) return;
@@ -2541,6 +3299,11 @@
     if(gpsRefreshTimer !== null) clearInterval(gpsRefreshTimer);
     gpsRefreshTimer = setInterval(refreshGpsViews, gpsRefreshMs());
   }
+  function setGpsBtnLabel(label){
+    const b = document.getElementById('gpsBtn');
+    if(!b) return;
+    b.innerHTML = ICO.pin + ' <span>' + escapeHtml(label) + '</span>';
+  }
 
   function toggleGps(){
     if(gpsOn){
@@ -2554,7 +3317,7 @@
       const offBtn = document.getElementById('gpsBtn');
       offBtn.disabled = false;
       offBtn.classList.remove('on');
-      offBtn.textContent = '📍 Sort by GPS';
+      setGpsBtnLabel('Sort by GPS');
       document.getElementById('gpsStatus').textContent = 'GPS off — list sorted alphabetically.';
       renderBmPicker(true);
       return;
@@ -2572,7 +3335,7 @@
     if(gpsWatchId !== null) return;
     document.getElementById('gpsStatus').textContent = 'Locating…';
     const startBtn = document.getElementById('gpsBtn');
-    startBtn.textContent = '…';
+    startBtn.textContent = 'Locating…';
     startBtn.disabled = true;
     // The error branch never re-enabled the button, so indoors it read "…"
     // indefinitely with no way to tell whether it was still trying.
@@ -2582,7 +3345,7 @@
         stopGps();
         const b = document.getElementById('gpsBtn');
         b.disabled = false;
-        b.textContent = '📍 Sort by GPS';
+        setGpsBtnLabel('Sort by GPS');
         document.getElementById('gpsStatus').textContent =
           'No GPS fix in 35 s — move out to open sky and tap again, or pick from the list.';
       }
@@ -2615,7 +3378,7 @@
       const btn = document.getElementById('gpsBtn');
       btn.disabled = false;
       btn.classList.add('on');
-      btn.textContent = '📍 GPS On';
+      setGpsBtnLabel('GPS On');
       updateGpsUi();
     }
     refreshGpsViews(); // render right away on every fix
@@ -2635,7 +3398,7 @@
       updateGpsUi();
       const b = document.getElementById('gpsBtn');
       b.disabled = false;
-      b.textContent = '📍 Sort by GPS';
+      setGpsBtnLabel('Sort by GPS');
       b.classList.remove('on');
       document.getElementById('gpsStatus').textContent =
         'GPS permission denied — enable location access for this site in your browser settings.';
@@ -2649,15 +3412,27 @@
   }
 
   // ===== Calc =====
-  function getBmElev(){
-    if(source === 'manual'){
-      const v = parseFloat(document.getElementById('bmManual').value);
+  // Resolves active BM elevation even while viewing % Slope or Vert Offset tabs.
+  function getActiveBmElev(){
+    const lvlSrc = (source === 'db' || source === 'manual') ? source : lastLevelSource;
+    if(lvlSrc === 'manual'){
+      const el = document.getElementById('bmManual');
+      if(!el || el.dataset.mangled === '1') return null;
+      const v = parseFloat(el.value);
       return isNaN(v) ? null : v;
     }
     if(!selectedBmId) return null;
     const b = BENCHMARKS.find(x => x.id === selectedBmId);
     if(!b) return null;
     return b.elev;
+  }
+  function getBmElev(){
+    return getActiveBmElev();
+  }
+  function getActiveHi(){
+    const bm = getActiveBmElev();
+    const bs = val('bs');
+    return (bm !== null && bs !== null) ? bm + bs : null;
   }
   function val(id){ const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; }
 
@@ -2933,8 +3708,182 @@
     document.getElementById('verifyNote').style.display =
       (gpsWasUsedForSelection && source === 'db' && selectedBmId) ? 'flex' : 'none';
 
+    syncClearBtns();
     updateUseRow(hi !== null && fs !== null);
     updateDock();
+    syncTargetMarker();
+    if(rodZoomInput) updateRodZoomReadout();
+  }
+
+  // ===== Backsight lock, quick clear, & Cut/Fill grade check =====
+  function onRodTextInput(id){
+    syncClearBtns();
+    calc();
+  }
+  function syncClearBtns(){
+    const bsEl = document.getElementById('bs');
+    const fsEl = document.getElementById('fs');
+    const bsClr = document.getElementById('bsClearBtn');
+    const fsClr = document.getElementById('fsClearBtn');
+    if(bsClr && bsEl) bsClr.classList.toggle('show', bsEl.value !== '' && !bsLocked);
+    if(fsClr && fsEl) fsClr.classList.toggle('show', fsEl.value !== '');
+  }
+  function clearField(id){
+    if(id === 'bs' && bsLocked){
+      showToast('Backsight is locked — tap Locked to edit');
+      return;
+    }
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.value = '';
+    hideRodUndo(id);
+    syncRods(id);
+    syncClearBtns();
+    calc();
+    saveState();
+    el.focus();
+  }
+  function applyBsLock(){
+    const tile = document.getElementById('bsTile');
+    const inp  = document.getElementById('bs');
+    const btn  = document.getElementById('bsLockBtn');
+    if(tile) tile.classList.toggle('locked', bsLocked);
+    if(inp)  inp.readOnly = bsLocked;
+    if(btn){
+      btn.classList.toggle('locked', bsLocked);
+      btn.setAttribute('aria-pressed', bsLocked ? 'true' : 'false');
+      btn.innerHTML = (bsLocked ? ICO.lock : ICO.unlock) + ' <span id="bsLockLbl">' + (bsLocked ? 'Locked' : 'Lock') + '</span>';
+    }
+    syncClearBtns();
+    const sub = document.getElementById('bsSub');
+    if(sub) sub.textContent = bsLocked ? 'HI locked — tap Locked to edit' : ('Rod on ' + bmName());
+  }
+  function toggleBsLock(){
+    bsLocked = !bsLocked;
+    applyBsLock();
+    saveState(true);
+    showToast(bsLocked ? 'Backsight locked' : 'Backsight unlocked');
+    announce(bsLocked ? 'Backsight locked' : 'Backsight unlocked', true);
+  }
+
+  // Pure grade-check math: compares current elevation against design target.
+  // Positive diff = ground is above target (CUT); negative = below (FILL).
+  function computeGradeCheck(elev, hi, target){
+    const targetRod = (hi !== null && target !== null) ? hi - target : null;
+    if(elev === null || target === null){
+      return { status: 'wait', diff: null, absDiff: null, targetRod: targetRod };
+    }
+    const diff = elev - target;
+    const absDiff = Math.abs(diff);
+    const status = absDiff < 0.005 ? 'on' : (diff > 0 ? 'cut' : 'fill');
+    return { status: status, diff: diff, absDiff: absDiff, targetRod: targetRod };
+  }
+  function getTargetElev(){
+    const el = document.getElementById('targetElev');
+    if(!el || el.dataset.mangled === '1') return null;
+    const sv = el.value.trim();
+    if(sv === '' || sv === '-' || sv === '.') return null;
+    const v = parseFloat(sv);
+    return isNaN(v) ? null : v;
+  }
+  function toggleGradeCheck(){
+    gradeCheckOpen = !gradeCheckOpen;
+    updateGradeBar();
+    syncTargetMarker();
+    syncDockSpace();
+    fitRods();
+    saveState();
+    if(gradeCheckOpen){
+      const el = document.getElementById('targetElev');
+      if(el) el.focus();
+    }
+  }
+  function onTargetElevInput(){
+    const el = document.getElementById('targetElev');
+    if(!el) return;
+    flagMangledEntry(el, sanitizeDecimal(el, true));
+    updateSignBtn('targetElev');
+    updateGradeBar();
+    syncTargetMarker();
+    if(rodZoomInput) updateRodZoomReadout();
+    saveState();
+  }
+  function clearTargetElev(){
+    const el = document.getElementById('targetElev');
+    if(el){
+      el.value = '';
+      delete el.dataset.mangled;
+      el.classList.remove('bad-entry');
+      el.setAttribute('aria-invalid', 'false');
+    }
+    updateSignBtn('targetElev');
+    gradeCheckOpen = false;
+    updateGradeBar();
+    syncTargetMarker();
+    syncDockSpace();
+    fitRods();
+    saveState();
+  }
+  function updateGradeBar(){
+    const bar = document.getElementById('gradeBar');
+    const pill = document.getElementById('gradeToggleBtn');
+    const out = document.getElementById('gradeOut');
+    if(!bar || !pill || !out) return;
+    const isLevel = (source === 'db' || source === 'manual');
+    const target = getTargetElev();
+    const show = isLevel && gradeCheckOpen;
+    bar.style.display = show ? 'flex' : 'none';
+    pill.classList.toggle('on', gradeCheckOpen || target !== null);
+    pill.setAttribute('aria-pressed', gradeCheckOpen ? 'true' : 'false');
+    const pillLbl = document.getElementById('gradePillLbl');
+    if(pillLbl) pillLbl.textContent = (target !== null && !gradeCheckOpen) ? ('Tgt ' + fmtElev(target)) : 'Cut/Fill';
+    if(!show) return;
+
+    const hi = getActiveHi();
+    const elev = getCurrentElevation();
+    const g = computeGradeCheck(elev, hi, target);
+    let badgeHtml;
+    if(target === null){
+      badgeHtml = '<span class="grade-badge wait">Enter target elev</span>';
+    } else if(g.status === 'wait'){
+      badgeHtml = '<span class="grade-badge wait">Shoot FS for Cut/Fill</span>';
+    } else if(g.status === 'on'){
+      badgeHtml = '<span class="grade-badge on">ON GRADE ✓</span>';
+    } else if(g.status === 'cut'){
+      badgeHtml = '<span class="grade-badge cut">CUT ' + fmtElev(g.absDiff) + ' ft (' + ftIn(g.absDiff) + ')</span>';
+    } else {
+      badgeHtml = '<span class="grade-badge fill">FILL ' + fmtElev(g.absDiff) + ' ft (' + ftIn(g.absDiff) + ')</span>';
+    }
+    const rodHtml = (g.targetRod !== null)
+      ? '<span class="grade-rod-hint">On-grade rod: <b>' + fmtElev(g.targetRod) + '</b></span>'
+      : '';
+    out.innerHTML = badgeHtml + rodHtml;
+  }
+  function syncTargetMarker(){
+    const hi = getActiveHi();
+    const target = getTargetElev();
+    const targetRod = (hi !== null && target !== null && gradeCheckOpen) ? (hi - target) : null;
+    (rodWidgets['fs'] || []).forEach(w => {
+      const strip = w.querySelector('.rod-strip');
+      if(!strip) return;
+      let mark = strip.querySelector('.rod-target-mark');
+      if(!mark){
+        mark = document.createElement('div');
+        mark.className = 'rod-target-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.innerHTML = '<span>GRADE</span>';
+        strip.appendChild(mark);
+      }
+      if(targetRod !== null && targetRod >= 0 && targetRod <= ROD_MAX_FT){
+        const scale = parseFloat(w.dataset.scale) || 1;
+        const pxPerFt = ROD_PX_PER_FT * scale;
+        const stripH = ROD_STRIP_H * scale;
+        mark.style.top = (stripH - targetRod * pxPerFt) + 'px';
+        mark.classList.add('show');
+      } else {
+        mark.classList.remove('show');
+      }
+    });
   }
 
   // Enables the carry-forward controls only when there is a real elevation.
@@ -2957,25 +3906,34 @@
     setMainMode(target === 'offElev' ? 'offset' : 'slope');
     if(target === 'offElev') offsetCalc(); else slopeCalc();
     saveState();
+    showToast('Sent ' + fmtElev(e) + ' to ' + (target === 'offElev' ? 'Vert Offset' : (target === 'slopeElevB' ? 'Slope B' : 'Slope A')));
     announce('Elevation ' + fmtElev(e) + ' copied');
   }
 
   // Turn point: the shot just taken becomes the next setup's known elevation.
   // Without this, continuing a run meant reading the number off screen, tapping
   // Manual and retyping it — and every later shot was stamped "manual entry".
-  function turnPoint(){
+  async function turnPoint(){
     const e = getCurrentElevation();
     if(e === null) return;
-    if(!confirm('Turn here?\n\nElevation ' + fmtElev(e) + ' becomes the benchmark for the next setup. ' +
-                'Backsight and foresight are cleared.')) return;
+    const ok = await appConfirm({
+      title: 'Turn here?',
+      body: 'Elevation ' + fmtElev(e) + ' becomes the benchmark for Setup ' + (turnCount + 2) + '. Backsight and foresight will be cleared.',
+      okLabel: 'Set Turn Point'
+    });
+    if(!ok) return;
     // Only the FIRST turn records where the run came from; every later turn is
     // chained off the setup before it, not off the original benchmark.
     if(turnCount === 0){
       runOriginId = selectedBmId || (source === 'manual' ? 'manual entry' : '');
     }
     turnCount += 1;
+    bsLocked = false;
+    applyBsLock();
     bmPickerOpen = false;
     document.getElementById('bmManual').value = fmtElev(e);
+    updateSignBtn('bmManual');
+    syncManualBtn();
     setSource('manual');
     document.getElementById('bs').value = '';
     document.getElementById('fs').value = '';
@@ -2986,6 +3944,7 @@
     updateSetupTag();
     calc();
     saveState();
+    showToast('Setup ' + (turnCount + 1) + ' ready · TP ' + fmtElev(e));
     announce('Turn point set. Setup ' + (turnCount + 1) + '. Shoot a new backsight.');
   }
 
@@ -3059,7 +4018,9 @@
   // existed as a near-duplicate of signToggle(): the recalc call was hardcoded.
   const SIGNED_RECALC = {
     slopeElevA: () => slopeCalc(), slopeElevB: () => slopeCalc(),
-    slopePct:   () => slopeCalc(), offElev:    () => offsetCalc()
+    slopePct:   () => slopeCalc(), offElev:    () => offsetCalc(),
+    bmManual:   () => { syncManualBtn(); calc(); },
+    targetElev: () => { updateGradeBar(); syncTargetMarker(); if(rodZoomInput) updateRodZoomReadout(); }
   };
   function signToggle(id){
     const el = document.getElementById(id);
@@ -3096,20 +4057,86 @@
       // Each row is a labelled group: the amount input had only a placeholder,
       // which disappears on the first keystroke, and getting in vs ft wrong is a
       // 12x error on an invert.
-      h += '<div class="off-row" role="group" aria-label="Offset ' + n + '">' +
+      h += '<div class="off-row is-empty" id="offRow' + i + '" role="group" aria-label="Offset ' + n + '">' +
            '<button type="button" class="off-dir down" id="offDir' + i + '" data-act="offDirToggle" data-arg="' + i + '" ' +
              'aria-label="Offset ' + n + ' direction, currently down">\u2212</button>' +
            '<label class="sr-only" for="offAmt' + i + '">Offset ' + n + ' amount</label>' +
            '<input type="text" class="off-amt" id="offAmt' + i + '" inputmode="decimal" data-persist data-reset ' +
-             'placeholder="offset ' + n + '" oninput="onOffAmtInput(' + i + ')">' +
+             'placeholder="offset ' + n + '" onfocus="onOffFocus(' + i + ')" oninput="onOffAmtInput(' + i + ')">' +
            '<button type="button" class="off-unit" id="offUnit' + i + '" data-act="offUnitToggle" data-arg="' + i + '" ' +
              'aria-label="Offset ' + n + ' units, currently inches">in</button>' +
            '</div>';
     }
     wrap.innerHTML = h;
+    syncOffsetRowVisibility();
   }
-  // Keep the button's own accessible name in sync with its state \u2014 the glyph
-  // alone ("\u2212" / "+", "in" / "ft") conveys the setting by shape only.
+  function onOffFocus(i){
+    offActiveIdx = i;
+    syncOffsetRowVisibility();
+  }
+  function syncOffsetRowVisibility(){
+    let maxFilled = -1;
+    for(let i = 0; i < OFF_N; i++){
+      const el = document.getElementById('offAmt' + i);
+      const row = document.getElementById('offRow' + i);
+      const hasVal = !!el && el.value.trim() !== '';
+      if(hasVal) maxFilled = i;
+      if(row) row.classList.toggle('is-empty', !hasVal);
+    }
+    const visible = Math.min(OFF_N, Math.max(2, maxFilled + 2, 2 + offExtraRows));
+    for(let i = 0; i < OFF_N; i++){
+      const row = document.getElementById('offRow' + i);
+      if(row) row.classList.toggle('off-hidden', i >= visible);
+    }
+    const addBtn = document.getElementById('offAddBtn');
+    if(addBtn) addBtn.style.display = (visible < OFF_N) ? 'block' : 'none';
+    const tgtLbl = document.getElementById('fracPadTarget');
+    if(tgtLbl){
+      tgtLbl.textContent = '→ offset ' + (offActiveIdx + 1) + (offUnit[offActiveIdx] === 'ft' ? ' (switches to in)' : ' (in)');
+    }
+  }
+  function addOffsetRow(){
+    let shown = 0;
+    for(let i = 0; i < OFF_N; i++){
+      const row = document.getElementById('offRow' + i);
+      if(row && !row.classList.contains('off-hidden')) shown++;
+    }
+    if(shown < OFF_N){
+      offExtraRows = Math.max(offExtraRows + 1, shown - 1);
+      syncOffsetRowVisibility();
+      const next = document.getElementById('offAmt' + shown);
+      if(next) next.focus();
+    }
+  }
+  // Pure helper: combines the whole-inch part of rawVal with a tape fraction (0.125..0.875)
+  function applyInchFraction(rawVal, frac){
+    const n = parseFloat(rawVal);
+    const whole = isNaN(n) ? 0 : Math.floor(Math.abs(n));
+    const sum = whole + parseFloat(frac);
+    return String(+sum.toFixed(3));
+  }
+  function applyFracChip(fracStr){
+    const i = Math.max(0, Math.min(OFF_N - 1, offActiveIdx));
+    const el = document.getElementById('offAmt' + i);
+    if(!el) return;
+    if(offUnit[i] !== 'in'){
+      offUnit[i] = 'in';
+      const ub = document.getElementById('offUnit' + i);
+      if(ub) ub.textContent = 'in';
+      labelOffUnit(i);
+    }
+    el.value = applyInchFraction(el.value, fracStr);
+    delete el.dataset.mangled;
+    el.classList.remove('bad-entry');
+    el.setAttribute('aria-invalid', 'false');
+    updateFracNote('offFracNote', OFF_FIELD_IDS);
+    syncOffsetRowVisibility();
+    offsetCalc();
+    saveState();
+    el.focus();
+  }
+  // Keep the button's own accessible name in sync with its state — the glyph
+  // alone ("−" / "+", "in" / "ft") conveys the setting by shape only.
   function labelOffDir(i){
     const b = document.getElementById('offDir' + i);
     if(b) b.setAttribute('aria-label', 'Offset ' + (i+1) + ' direction, currently ' + (offDir[i] < 0 ? 'down' : 'up'));
@@ -3134,13 +4161,16 @@
     offUnit[i] = (offUnit[i] === 'in') ? 'ft' : 'in';
     document.getElementById('offUnit' + i).textContent = offUnit[i];
     labelOffUnit(i);
+    syncOffsetRowVisibility();
     offsetCalc();
     saveState();
   }
   function onOffAmtInput(i){
+    offActiveIdx = i;
     const el = document.getElementById('offAmt' + i);
     flagMangledEntry(el, sanitizeDecimal(el, false));
     updateFracNote('offFracNote', OFF_FIELD_IDS);
+    syncOffsetRowVisibility();
     offsetCalc();
   }
   function onOffElevInput(){
@@ -3157,11 +4187,13 @@
     const tgt  = document.getElementById('offTarget');
     const sv = document.getElementById('offElev').value.trim();
     const start = (sv === '' || sv === '-' || sv === '.') ? null : parseFloat(sv);
+    syncOffsetRowVisibility();
     if(start === null || isNaN(start)){
       tgt.textContent = '—';
       document.getElementById('offFtIn').textContent = '';
       res.classList.add('pending');
       body.innerHTML = '<div class="off-empty">Enter a known elevation, then stack up to 5 offsets.</div>';
+      offsetLast = null;
       updateDock();
       return;
     }
@@ -3169,7 +4201,7 @@
     let running = start;
     let rows = '<div class="off-step start-step"><span class="off-step-lbl">Start</span>' +
                '<span class="off-step-off">known elevation</span>' +
-               '<span class="off-step-elev">' + running.toFixed(2) + '</span></div>';
+               '<span class="off-step-elev">' + fmtElev(running) + '</span></div>';
     let step = 0;
     for(let i = 0; i < OFF_N; i++){
       const v = parseFloat(document.getElementById('offAmt' + i).value);
@@ -3180,24 +4212,60 @@
       const sign = offDir[i] < 0 ? '\u2212' : '+';
       // Echo an inches entry back as the tape fraction it stands for. The
       // decimal is what the app needs; the fraction is what the guy is holding.
-      // Seeing "6.38 in (6\u215c\u2033)" confirms the conversion at the moment it matters
+      // Seeing "6.38 in (6⅜″)" confirms the conversion at the moment it matters
       // and quietly teaches the one it wants next time.
       const echo = (offUnit[i] === 'in') ? (' <span class="off-step-frac">' + inFrac(v) + '</span>') : '';
       rows += '<div class="off-step"><span class="off-step-lbl">' + step + '</span>' +
               '<span class="off-step-off">' + sign + ' ' + v + ' ' + offUnit[i] + echo + '</span>' +
-              '<span class="off-step-elev">' + running.toFixed(2) + '</span></div>';
+              '<span class="off-step-elev">' + fmtElev(running) + '</span></div>';
     }
     body.innerHTML = rows;
-    tgt.textContent = running.toFixed(2);
+    tgt.textContent = fmtElev(running);
     document.getElementById('offFtIn').textContent = ftIn(running);
+    offsetLast = { start: start, target: running };
     updateDock();
+  }
+  function sendOffsetToGrade(){
+    if(!offsetLast) return;
+    const tEl = document.getElementById('targetElev');
+    if(!tEl) return;
+    tEl.value = fmtElev(offsetLast.target);
+    updateSignBtn('targetElev');
+    gradeCheckOpen = true;
+    setMainMode('level');
+    updateGradeBar();
+    syncTargetMarker();
+    saveState();
+    showToast('Target grade set to ' + fmtElev(offsetLast.target));
+  }
+  function sendOffsetToSlopeA(){
+    if(!offsetLast) return;
+    const el = document.getElementById('slopeElevA');
+    if(!el) return;
+    el.value = fmtElev(offsetLast.target);
+    updateSignBtn('slopeElevA');
+    setMainMode('slope');
+    slopeCalc();
+    saveState();
+    showToast('Sent ' + fmtElev(offsetLast.target) + ' to Slope A');
+  }
+  function sendSlopeElevToOffset(){
+    if(!slopeLast) return;
+    const el = document.getElementById('offElev');
+    if(!el) return;
+    el.value = fmtElev(slopeLast.eb);
+    updateSignBtn('offElev');
+    setMainMode('offset');
+    offsetCalc();
+    saveState();
+    showToast('Sent ' + fmtElev(slopeLast.eb) + ' to Vert Offset');
   }
 
   // ===== Slope mode =====
   // % Slope = (Elev B − Elev A) / Distance × 100
   // Positive = rising from A to B; negative = falling.
   let distMode = 'direct';   // 'direct' (feet) | 'station' (station-to-station)
-  let pipeMode = 'off';      // 'off' | 'concrete' (8 ft) | 'sewer' (14 ft) | 'hppp' (20 ft)
+  let pipeMode = 'off';      // 'off' | 'concrete' (8 ft) | 'sewer' (14 ft) | 'hppp' (20 ft) | 'custom'
   let slopeLast = null;      // { rise, pct, d, eb } from the last complete slopeCalc(), for the dock
   // Effective stick length per pipe type, in feet.
   const PIPE_TYPES = {
@@ -3205,6 +4273,20 @@
     sewer:    { len: 14, label: 'SEWER · 14 ft' },
     hppp:     { len: 20, label: 'HPPP · 20 ft' }
   };
+
+  function swapSlopeElevs(){
+    const a = document.getElementById('slopeElevA');
+    const b = document.getElementById('slopeElevB');
+    if(!a || !b) return;
+    const tmp = a.value;
+    a.value = b.value;
+    b.value = tmp;
+    updateSignBtn('slopeElevA');
+    updateSignBtn('slopeElevB');
+    slopeCalc();
+    saveState();
+    showToast('Swapped Elev A ↔ B');
+  }
 
   // Station string ("12+34" or "12+34.50") → feet. null if blank.
   // The leading '-' has to survive: feetToStation() emits one for negatives, so
@@ -3250,7 +4332,14 @@
   }
   function setPipeMode(m){
     pipeMode = m;
-    ['off','concrete','sewer','hppp'].forEach(k => setTab('pipe-' + k, m === k));
+    ['off','concrete','sewer','hppp','custom'].forEach(k => setTab('pipe-' + k, m === k));
+    const crow = document.getElementById('pipeCustomRow');
+    if(crow) crow.style.display = (m === 'custom') ? 'flex' : 'none';
+    slopeCalc();
+    saveState();
+  }
+  function togglePipeRod(){
+    pipeShowRod = !pipeShowRod;
     slopeCalc();
     saveState();
   }
@@ -3263,6 +4352,8 @@
     setTab('goal-elev', g === 'elev');
     document.getElementById('elevBField').style.display    = (g === 'slope') ? 'block' : 'none';
     document.getElementById('slopePctField').style.display = (g === 'elev')  ? 'block' : 'none';
+    const swap = document.getElementById('swapABBtn');
+    if(swap) swap.style.display = (g === 'slope') ? 'flex' : 'none';
     document.getElementById('slopeFormula').innerHTML = (g === 'elev')
       ? '<b>Elev B</b> = Elev A + Distance × Slope% ÷ 100'
       : '<b>% Slope</b> = (Elev B − Elev A) ÷ Distance × 100';
@@ -3356,22 +4447,47 @@
   // ----- Pipe invert table: invert elevation at the end of each stick -----
   // Sticks are counted along the 3-D pipe length S = √(run² + rise²), not the
   // horizontal run — so steep grades correctly need more pipe. Each full stick
-  // is 8 ft (concrete), 14 ft (sewer) or 20 ft (HPPP); the final partial stick
-  // is the cut piece.
+  // is 8 ft (concrete), 14 ft (sewer), 20 ft (HPPP), or a custom length; the
+  // final partial stick is the cut piece.
 
   let lastPipe = null;   // snapshot of the rendered table, for exportPipe()
 
+  function getPipeSpec(){
+    if(pipeMode === 'custom'){
+      const L = val('pipeCustomLen');
+      if(L === null || L < 0.5 || L > 200) return { len: null, label: 'CUSTOM' };
+      return { len: L, label: 'CUSTOM · ' + L + ' ft' };
+    }
+    return PIPE_TYPES[pipeMode] || null;
+  }
+
   function renderPipe(ea, eb, d){
     const card = document.getElementById('pipeResult');
-    const exportBtn = document.getElementById('pipeExportBtn');
+    const btnRow = document.getElementById('pipeBtnRow');
+    const rodBtn = document.getElementById('pipeRodToggle');
     lastPipe = null;
-    exportBtn.style.display = 'none';
+    if(btnRow) btnRow.style.display = 'none';
     if(pipeMode === 'off'){ card.style.display = 'none'; return; }
     card.style.display = 'block';
 
-    const L = PIPE_TYPES[pipeMode].len;
-    document.getElementById('pipeStickLabel').textContent = PIPE_TYPES[pipeMode].label;
+    const spec = getPipeSpec();
+    const L = spec ? spec.len : null;
+    document.getElementById('pipeStickLabel').textContent = spec ? spec.label : 'CUSTOM';
     const body = document.getElementById('pipeBody');
+
+    const activeHi = getActiveHi();
+    const showRod = activeHi !== null && pipeShowRod;
+    if(rodBtn){
+      rodBtn.style.display = activeHi !== null ? 'inline-flex' : 'none';
+      rodBtn.classList.toggle('on', pipeShowRod);
+      rodBtn.setAttribute('aria-pressed', pipeShowRod ? 'true' : 'false');
+      if(activeHi !== null) rodBtn.textContent = 'Rod @ HI ' + fmtElev(activeHi);
+    }
+
+    if(L === null){
+      body.innerHTML = '<div class="pipe-empty">Enter a custom stick length between 0.5 and 200 ft above.</div>';
+      return;
+    }
 
     if(ea === null || eb === null || d === null || d <= 0){
       body.innerHTML = '<div class="pipe-empty">Enter Elevation A, Elevation B and a distance above to lay out the pipe inverts.</div>';
@@ -3413,6 +4529,7 @@
     }
 
     const headSta = isSta ? '<th>Station</th>' : '';
+    const headRod = showRod ? '<th>Rod</th>' : '';
     let rows = '';
     const exportRows = [];
     // t = distance ALONG the pipe. Horizontal = t·(d/S); invert = ea + t·(dz/S).
@@ -3420,12 +4537,14 @@
       const inv   = ea + (t / S) * dz;
       const horiz = (t / S) * d;
       const sta   = isSta ? feetToStation(staA + dir * horiz) : '';
+      const rod   = showRod ? fmtElev(activeHi - inv) : '';
       const staTd = isSta ? ('<td>' + sta + '</td>') : '';
-      exportRows.push({ label: label, sta: sta, t: t.toFixed(2), inv: inv.toFixed(2), len: lenTxt });
+      const rodTd = showRod ? ('<td class="pipe-rod">' + rod + '</td>') : '';
+      exportRows.push({ label: label, sta: sta, t: t.toFixed(2), inv: fmtElev(inv), rod: rod, len: lenTxt });
       rows += '<tr' + (cls ? (' class="' + cls + '"') : '') + '>' +
               '<td>' + label + '</td>' + staTd +
               '<td>' + t.toFixed(2) + '</td>' +
-              '<td class="pipe-inv">' + inv.toFixed(2) + '</td>' +
+              '<td class="pipe-inv">' + fmtElev(inv) + '</td>' + rodTd +
               '<td>' + lenTxt + '</td></tr>';
     };
 
@@ -3445,25 +4564,34 @@
       summary = sticks + ' — last stick lands on the structure (no cut)' + runNote;
     }
 
-    const head = '<tr><th>Stick</th>' + headSta + '<th>Pipe ft</th><th>Inv</th><th>Len</th></tr>';
+    const head = '<tr><th>Stick</th>' + headSta + '<th>Pipe ft</th><th>Inv</th>' + headRod + '<th>Len</th></tr>';
     body.innerHTML =
       '<div class="pipe-summary">' + summary + '</div>' +
       '<div class="pipe-table-wrap"><table class="pipe-table">' + head + rows + '</table></div>';
 
     lastPipe = { ea: ea, eb: eb, d: d, S: S, nFull: nFull, rem: rem, remRaw: remRaw, L: L,
-                 label: PIPE_TYPES[pipeMode].label, slopePct: (dz / d) * 100,
-                 isSta: isSta, rows: exportRows };
-    exportBtn.style.display = 'block';
+                 label: spec.label, slopePct: (dz / d) * 100,
+                 isSta: isSta, hi: showRod ? activeHi : null, rows: exportRows };
+    if(btnRow) btnRow.style.display = 'flex';
+  }
+  function copyPipeTable(){
+    if(!lastPipe) return;
+    copyText(buildPipeText(lastPipe), 'Pipe table copied');
   }
 
   // Clear All is CALCULATOR-scoped: it wipes the working numbers and the setup,
   // and deliberately leaves the shot log and the shot drafts alone. It used to
   // clear ten inputs but then call the app-wide clearSavedState(), which also
-  // de-persisted the shot drafts it had NOT cleared \u2014 so a refresh right after
+  // de-persisted the shot drafts it had NOT cleared — so a refresh right after
   // lost a draft that was still visible on screen.
-  function resetAll(){
-    if(!confirm('Clear all entered values?\n\nBenchmark, rod readings, slope and offset entries are wiped, ' +
-                'and the setup count resets. Saved shots are kept.')) return;
+  async function resetAll(){
+    const ok = await appConfirm({
+      title: 'Clear all entered values?',
+      body: 'Benchmark, rod readings, slope, target grade, and offset entries will be wiped and Setup resets to 1. Saved shots are kept.',
+      okLabel: 'Clear All',
+      danger: true
+    });
+    if(!ok) return;
     resetFieldIds().forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
     signedFieldIds().forEach(updateSignBtn);
     // A cleared field cannot still hold a mangled entry.
@@ -3474,7 +4602,11 @@
     });
     updateFracNote('offFracNote', OFF_FIELD_IDS);
     updateFracNote('slopeFracNote', ['slopeElevA','slopeElevB','slopePct']);
+    updateFracNote('bmFracNote', ['bmManual']);
+    syncManualBtn();
     // reset vertical-offset rows to defaults (down / inches, blank)
+    offExtraRows = 0;
+    offActiveIdx = 0;
     for(let i = 0; i < OFF_N; i++){
       offDir[i] = -1; offUnit[i] = 'in';
       const db = document.getElementById('offDir' + i);
@@ -3482,12 +4614,24 @@
       const ub = document.getElementById('offUnit' + i); if(ub) ub.textContent = 'in';
       labelOffDir(i); labelOffUnit(i);
     }
+    syncOffsetRowVisibility();
     selectedBmId = null;
     gpsWasUsedForSelection = false;
     turnCount = 0; runOriginId = '';
+    bsLocked = false;
+    gradeCheckOpen = false;
+    bmPickerOpen = false;
+    bmSearchQuery = '';
+    bmFilterPrefix = 'all';
+    const bsInp = document.getElementById('bmSearch');
+    if(bsInp) bsInp.value = '';
+    const bsClr = document.getElementById('bmSearchClear');
+    if(bsClr) bsClr.classList.remove('show');
+    ['all','AN','CSP','TBM','other'].forEach(k => setTab('bmf-' + k, k === 'all'));
+    applyBsLock();
     hideRodUndo('bs'); hideRodUndo('fs');
     updateSetupTag();
-    renderBmPicker();
+    renderBmPicker(true);
     // re-position both rod widgets to 0
     document.querySelectorAll('.rod-widget').forEach(w => {
       if(w._setRod) w._setRod(0);
@@ -3496,6 +4640,7 @@
     slopeCalc();
     offsetCalc();
     saveState();          // persist the cleared calculator, keep the shot drafts
+    showToast('Calculator cleared (shots kept)');
     announce('Cleared', true);
   }
 
@@ -3543,7 +4688,7 @@
     const quick = document.getElementById('sunQuick');
     if(quick){
       quick.setAttribute('aria-pressed', on ? 'true' : 'false');
-      quick.textContent = on ? '🌙' : '☀️';
+      quick.innerHTML = on ? ICO.moon : ICO.sun;
       quick.title = on ? 'Back to dark theme' : 'Sunlight mode';
     }
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -3578,22 +4723,31 @@
   let stateReady = false;   // saves are no-ops until restoreState() finishes
   let stateTimer = null;
 
-  function saveState(){
+  function saveStateNow(){
     if(!stateReady) return;
     clearTimeout(stateTimer);
-    stateTimer = setTimeout(() => {
-      const st = { v: 2, savedAt: Date.now(),
-                   source, lastLevelSource, slopeGoal, distMode, pipeMode,
-                   selectedBmId, shotSide, gpsWasUsedForSelection, turnCount, runOriginId,
-                   offDir: offDir.slice(), offUnit: offUnit.slice(), inputs: {} };
-      persistFieldIds().forEach(id => {
-        const el = document.getElementById(id);
-        if(el) st.inputs[id] = el.value;
-      });
-      try { localStorage.setItem(STATE_KEY, JSON.stringify(st)); }
-      catch(e){ noteStorageFailure(); }
-    }, 300);
+    stateTimer = null;
+    const st = { v: 2, savedAt: Date.now(),
+                 source, lastLevelSource, slopeGoal, distMode, pipeMode,
+                 selectedBmId, shotSide, gpsWasUsedForSelection, turnCount, runOriginId,
+                 bsLocked, gradeCheckOpen, pipeShowRod,
+                 offDir: offDir.slice(), offUnit: offUnit.slice(), inputs: {} };
+    persistFieldIds().forEach(id => {
+      const el = document.getElementById(id);
+      if(el) st.inputs[id] = el.value;
+    });
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(st)); }
+    catch(e){ noteStorageFailure(); }
   }
+
+  function saveState(immediate){
+    if(!stateReady) return;
+    if(immediate === true){ saveStateNow(); return; }
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(saveStateNow, 300);
+  }
+  window.addEventListener('pagehide', () => { if(stateTimer !== null) saveStateNow(); });
+  document.addEventListener('visibilitychange', () => { if(document.hidden && stateTimer !== null) saveStateNow(); });
 
   let staleSetup = false;
   function restoreState(){
@@ -3635,6 +4789,7 @@
         if(ub) ub.textContent = offUnit[i];
         labelOffDir(i); labelOffUnit(i);
       }
+      syncOffsetRowVisibility();
       // Benchmark selection — only if it still exists in the DB
       if(st.selectedBmId && BENCHMARKS.some(b => b.id === st.selectedBmId)) selectedBmId = st.selectedBmId;
       // The GPS-provenance warning was not persisted, so it vanished on reload
@@ -3646,6 +4801,10 @@
       // upgrade from losing the origin.
       runOriginId = typeof st.runOriginId === 'string' ? st.runOriginId
                   : (typeof st.turnFromId === 'string' ? st.turnFromId : '');
+      bsLocked = !!st.bsLocked && !staleSetup;
+      gradeCheckOpen = !!st.gradeCheckOpen;
+      if(typeof st.pipeShowRod === 'boolean') pipeShowRod = st.pipeShowRod;
+      applyBsLock();
       updateSetupTag();
       // Shot-log side toggle (only valid with an offset present)
       updateSideAvailability();
@@ -3653,10 +4812,11 @@
          document.getElementById('shotOffset').value.trim() !== '') setSide(st.shotSide);
       // Modes last — the setters re-run their calcs on the restored values
       setDistMode(st.distMode === 'station' ? 'station' : 'direct');
-      setPipeMode(PIPE_TYPES[st.pipeMode] ? st.pipeMode : 'off');
+      setPipeMode((st.pipeMode === 'custom' || PIPE_TYPES[st.pipeMode]) ? st.pipeMode : 'off');
       setSlopeGoal(st.slopeGoal === 'elev' ? 'elev' : 'slope');
       if(st.lastLevelSource === 'db' || st.lastLevelSource === 'manual') lastLevelSource = st.lastLevelSource;
       setSource(['db','manual','slope','offset'].indexOf(st.source) !== -1 ? st.source : 'db');
+      bmPickerOpen = false;
     } catch(e){
       // Corrupt state must never brick the app — drop it and use defaults
       try { localStorage.removeItem(STATE_KEY); } catch(err){}
@@ -3763,7 +4923,8 @@
     r.classList.toggle('active', shotSide === 'Right');
     l.setAttribute('aria-pressed', shotSide === 'Left'  ? 'true' : 'false');
     r.setAttribute('aria-pressed', shotSide === 'Right' ? 'true' : 'false');
-    saveState();
+    clearSheetErr();
+    if(!editingShotId) saveState();
   }
   function resetSide(){
     shotSide = null;
@@ -3782,7 +4943,6 @@
     if(!hasOffset) resetSide();
   }
 
-  // ----- Station mask: digits only, formatted ###+## (last 2 digits = +XX) -----
   // ----- Station mask: digits only, formatted ###+## (last 2 digits = +XX) -----
   // STA_INT_MAX was 5, which silently truncated: 1250+00 typed as "125000" came
   // out "125+00", and the 6th keystroke produced no visible change at all. Long
@@ -3878,21 +5038,61 @@
            ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  function saveShot(){
-    const station = document.getElementById('shotStation').value.trim();
-    const offset  = document.getElementById('shotOffset').value.trim();
+  function showSheetErr(msg){
+    const el = document.getElementById('sheetErr');
+    if(el){ el.textContent = msg; el.style.display = 'block'; }
+    else alert(msg);
+  }
+  function clearSheetErr(){
+    const el = document.getElementById('sheetErr');
+    if(el) el.style.display = 'none';
+  }
+
+  async function saveShot(){
+    clearSheetErr();
+    const stationEl = document.getElementById('shotStation');
+    const offsetEl  = document.getElementById('shotOffset');
+    onStationBlur(stationEl);
+    onOffsetBlur(offsetEl);
+    const station = stationEl.value.trim();
+    const offset  = offsetEl.value.trim();
     const desc    = document.getElementById('shotDesc').value.trim();
-    const job     = document.getElementById('shotJob').value.trim();
+    const job     = (editingShotId && document.getElementById('sheetJobWrap').style.display !== 'none')
+      ? document.getElementById('sheetJobInput').value.trim()
+      : document.getElementById('shotJob').value.trim();
+
     if(!station && !offset && !desc){
-      alert('Enter at least a Station, Offset, or Description before saving the shot.');
-      return;
+      showSheetErr('Enter at least a Station, Offset, or Description before saving.');
+      return false;
     }
     // If there's a real offset (> 0), a side is required so we never log an
     // ambiguous offset with no side.
     if(offset && parseFloat(offset) > 0 && !shotSide){
-      alert('Select Left or Right of baseline for this offset before saving.');
-      return;
+      showSheetErr('Select Left or Right of baseline for this offset before saving.');
+      return false;
     }
+
+    // Editing an existing shot updates notes only (measured BS/HI/FS/Elev stay untouched).
+    if(editingShotId){
+      const shots = getShots();
+      const idx = shots.findIndex(s => s.id === editingShotId);
+      if(idx === -1) return false;
+      const s = shots[idx];
+      const changed = (s.station !== station || s.offset !== offset || s.side !== (shotSide || '') ||
+                       s.description !== desc || s.job !== job);
+      s.station = station;
+      s.offset = offset;
+      s.side = shotSide || '';
+      s.description = desc;
+      s.job = job;
+      if(changed && s.exported) delete s.exported;   // re-export needed after edit
+      setShots(shots);
+      renderShots();
+      showToast('Updated shot #' + (idx + 1) + (changed ? '' : ' (no changes)'));
+      announce('Shot ' + (idx + 1) + ' updated', true);
+      return true;
+    }
+
     const bm = getBmElev(), bs = val('bs'), fs = val('fs');
     const elev = getCurrentElevation();
     // A blank elevation used to save silently — while a blank *description* got
@@ -3902,7 +5102,13 @@
       const why = bm === null ? (source === 'manual' ? 'no BM elevation entered' : 'no benchmark selected')
                 : bs === null ? 'no backsight'
                 : 'no foresight';
-      if(!confirm('No elevation computed (' + why + ').\n\nSave this shot with a BLANK elevation anyway?')) return;
+      const ok = await appConfirm({
+        title: 'Save without elevation?',
+        body: 'No elevation is computed (' + why + '). Save this shot with a blank elevation anyway?',
+        okLabel: 'Save Blank',
+        danger: true
+      });
+      if(!ok) return false;
     }
     // The benchmark id was never cleared when switching to Manual, so a shot
     // keyed by hand was stamped with the last benchmark picked from the list.
@@ -3945,23 +5151,34 @@
     updateSideAvailability(); // offset now empty → disables + clears side
     renderShots();
     saveState();              // persist the cleared shot drafts
+    const label = 'Saved #' + shots.length + (shot.elevation ? (' · El ' + shot.elevation) : ' · blank elev');
+    showToast(label, val('fs') !== null ? 'Clear FS' : null, () => clearField('fs'));
     announce('Shot ' + shots.length + ' saved' + (elev === null ? ', no elevation' : ', elevation ' + shot.elevation), true);
+    return true;
   }
 
-  function deleteShot(idx){
+  async function deleteShot(idx){
     idx = +idx;
     const shots = getShots();
     const s = shots[idx];
     if(!s) return;
     const what = [s.station && ('Sta ' + s.station), s.description].filter(Boolean).join(' · ');
-    if(!confirm('Delete shot #' + (idx + 1) + (what ? ' (' + what + ')' : '') + '?')) return;
+    const ok = await appConfirm({
+      title: 'Delete shot #' + (idx + 1) + '?',
+      body: (what ? what + (s.elevation ? ' · El ' + s.elevation : '') : 'Remove this shot from the log?'),
+      warn: !s.exported ? 'This shot has NOT been exported yet.' : '',
+      okLabel: 'Delete',
+      danger: true
+    });
+    if(!ok) return;
     shots.splice(idx, 1);
     setShots(shots);
     renderShots();
+    showToast('Deleted shot #' + (idx + 1));
     announce('Shot deleted. ' + shots.length + ' remaining.', true);
   }
 
-  function clearShots(){
+  async function clearShots(){
     const shots = getShots();
     const n = shots.length;
     if(n === 0) return;
@@ -3970,14 +5187,20 @@
     // comparison, deleting some shots and taking the same number again hid this
     // warning entirely — the one case where it most needed to fire.
     const warn = pending
-      ? ('\n\nWARNING: ' + pending + ' of them have NOT been exported. ' +
-         'Deleting loses the only copy.' +
-         (pending < n ? '\n\nUse "Clear exported" to delete just the ' + (n - pending) +
-                        ' that are backed up.' : ''))
+      ? (pending + ' of ' + n + ' shot(s) have NOT been exported. Deleting loses the only copy.' +
+         (pending < n ? ' Use "Clear exported" to delete just the ' + (n - pending) + ' already backed up.' : ''))
       : '';
-    if(confirm('Delete ALL ' + n + ' saved shots? This cannot be undone.' + warn)){
+    const ok = await appConfirm({
+      title: 'Delete all ' + n + ' shots?',
+      body: 'This removes every shot in the log and cannot be undone.',
+      warn: warn,
+      okLabel: 'Delete All',
+      danger: true
+    });
+    if(ok){
       setShots([]);
       renderShots();
+      showToast('All shots cleared');
       announce('All shots deleted.', true);
     }
   }
@@ -3986,18 +5209,24 @@
   // long day ended with a full list and no safe way to trim it, so the habit
   // became clearing everything right after an export and hoping the export
   // landed.
-  function clearExportedShots(){
+  async function clearExportedShots(){
     const shots = getShots();
     const done = shots.filter(s => s.exported);
     if(!done.length){
-      alert('Nothing to clear — none of these shots have been exported yet.');
+      showToast('No exported shots to clear yet');
       return;
     }
     const keep = shots.filter(s => !s.exported);
-    if(!confirm('Delete the ' + done.length + ' shot(s) already exported?\n\n' +
-                keep.length + ' not-yet-exported shot(s) will stay on the phone.')) return;
+    const ok = await appConfirm({
+      title: 'Clear ' + done.length + ' exported shot(s)?',
+      body: keep.length + ' not-yet-exported shot(s) will stay on the phone.',
+      okLabel: 'Clear Exported',
+      danger: true
+    });
+    if(!ok) return;
     setShots(keep);
     renderShots();
+    showToast('Cleared ' + done.length + ' exported shot(s)');
     announce(done.length + ' exported shots cleared. ' + keep.length + ' remaining.', true);
   }
 
@@ -4033,11 +5262,33 @@
       sub.push(s.elevation ? ('El ' + escapeHtml(s.elevation)) : '⚠ NO ELEV');
       if(s.setup > 1)  sub.push('Setup ' + escapeHtml(s.setup));
       if(s.datetime)  sub.push(fmtShotTime(s.datetime));
-      row.innerHTML =
-        '<div class="shot-data">' +
-          '<div class="shot-main"><b>' + num + '</b> ' + desc + '</div>' +
-          '<div class="shot-sub">' + sub.join('  ·  ') + '</div>' +
-        '</div>';
+
+      const top = document.createElement('div');
+      top.className = 'shot-row-top';
+
+      const dataBtn = document.createElement('button');
+      dataBtn.type = 'button';
+      dataBtn.className = 'shot-data';
+      dataBtn.setAttribute('aria-expanded', 'false');
+      dataBtn.innerHTML =
+        '<div class="shot-main"><b>' + num + '</b> ' + desc + '</div>' +
+        '<div class="shot-sub">' + sub.join('  ·  ') + '</div>';
+      dataBtn.addEventListener('click', () => {
+        const exp = row.classList.toggle('expanded');
+        dataBtn.setAttribute('aria-expanded', exp ? 'true' : 'false');
+      });
+
+      const btns = document.createElement('div');
+      btns.className = 'shot-row-btns';
+
+      const edit = document.createElement('button');
+      edit.className = 'shot-edit';
+      edit.type = 'button';
+      edit.innerHTML = ICO.edit;
+      edit.title = 'Edit shot notes';
+      edit.setAttribute('aria-label', 'Edit shot ' + (idx + 1));
+      edit.addEventListener('click', () => editShot(s.id));
+
       // Built with DOM APIs rather than a string-built onclick, so the label can
       // name the specific shot instead of five buttons all announcing "delete".
       const del = document.createElement('button');
@@ -4046,7 +5297,56 @@
       del.textContent = '✕';
       del.setAttribute('aria-label', 'Delete shot ' + (idx + 1) + (s.station ? ' at station ' + s.station : ''));
       del.addEventListener('click', () => deleteShot(idx));
-      row.appendChild(del);
+
+      btns.appendChild(edit);
+      btns.appendChild(del);
+      top.appendChild(dataBtn);
+      top.appendChild(btns);
+      row.appendChild(top);
+
+      // Expandable survey derivation drawer for office/field auditing
+      const det = document.createElement('div');
+      det.className = 'shot-detail';
+      const metaParts = [];
+      if(s.job)       metaParts.push('Job: <b>' + escapeHtml(s.job) + '</b>');
+      if(s.benchmark) metaParts.push('BM: <b>' + escapeHtml(s.benchmark) + '</b>' + (s.bmElev ? ' (' + escapeHtml(s.bmElev) + ')' : ''));
+      if(s.bs)        metaParts.push('BS: <b>' + escapeHtml(s.bs) + '</b>');
+      if(s.hi)        metaParts.push('HI: <b>' + escapeHtml(s.hi) + '</b>');
+      if(s.fs)        metaParts.push('FS: <b>' + escapeHtml(s.fs) + '</b>');
+      if(s.datum)     metaParts.push('Datum: ' + escapeHtml(s.datum));
+      det.innerHTML = '<div>' + (metaParts.length ? metaParts.join(' · ') : 'No derivation recorded.') + '</div>';
+      if(s.elevation){
+        const acts = document.createElement('div');
+        acts.className = 'shot-detail-acts';
+        const mkAct = (label, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = label;
+          b.addEventListener('click', fn);
+          acts.appendChild(b);
+        };
+        mkAct('Copy El', () => copyText(s.elevation, 'Copied El ' + s.elevation));
+        mkAct('→ Slope A', () => {
+          document.getElementById('slopeElevA').value = s.elevation;
+          updateSignBtn('slopeElevA');
+          setMainMode('slope'); slopeCalc(); saveState();
+          showToast('Shot #' + (idx + 1) + ' sent to Slope A');
+        });
+        mkAct('→ Slope B', () => {
+          document.getElementById('slopeElevB').value = s.elevation;
+          updateSignBtn('slopeElevB');
+          setMainMode('slope'); slopeCalc(); saveState();
+          showToast('Shot #' + (idx + 1) + ' sent to Slope B');
+        });
+        mkAct('→ Target', () => {
+          document.getElementById('targetElev').value = s.elevation;
+          updateSignBtn('targetElev');
+          gradeCheckOpen = true; updateGradeBar(); syncTargetMarker(); saveState();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showToast('Target grade set to ' + s.elevation);
+        });
+        det.appendChild(acts);
+      }
+      row.appendChild(det);
       listEl.appendChild(row);
     });
   }
@@ -4123,11 +5423,16 @@
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
+  function copyShotsCsv(){
+    const shots = getShots();
+    if(!shots.length){ showToast('No saved shots to copy yet'); return; }
+    copyText(buildCsv(shots), 'Copied ' + shots.length + ' shot(s) as CSV');
+  }
 
   async function exportShots(){
     const shots = getShots();
     if(shots.length === 0){
-      alert('No saved shots to export yet. Save a shot first.');
+      showToast('No saved shots to export yet');
       return;
     }
     const csv = buildCsv(shots);
@@ -4147,6 +5452,7 @@
         // The sheet closing is not proof of delivery, so the stamp says what was
         // handed off, not that it arrived.
         setExportStamp(shots.map(s => s.id));
+        showToast('Shared ' + shots.length + ' shot(s)');
         announce(shots.length + ' shots shared', true);
         return;
       }
@@ -4156,9 +5462,6 @@
     }
 
     // Fallback (desktop / no file-share support): download CSV, then open email.
-    // downloadCsv had no error path and there is no unhandledrejection handler,
-    // so a Blob/createObjectURL failure made the button silently inert — the app
-    // gave identical feedback (none) for a completed export and a total failure.
     try {
       downloadCsv(csv, filename);
     } catch(err){
@@ -4167,7 +5470,13 @@
       return;
     }
     setExportStamp(shots.map(s => s.id));
-    if(!confirm('CSV saved: ' + filename + ' (' + shots.length + ' shots).\n\nOpen email now to attach it?')) return;
+    const openMail = await appConfirm({
+      title: 'CSV downloaded',
+      body: filename + ' (' + shots.length + ' shots) was saved to your device. Open your email app now to attach it?',
+      okLabel: 'Open Email',
+      cancelLabel: 'Done'
+    });
+    if(!openMail) return;
     const subject = encodeURIComponent('Survey Shots — Site Level Calculator');
     const body = encodeURIComponent(
       'Survey shots CSV (' + filename + ') was just downloaded to this device.\n' +
@@ -4185,15 +5494,27 @@
   // to a CSV download.
   function buildPipeText(p){
     const slopeStr = (p.slopePct >= 0 ? '+' : '−') + Math.abs(p.slopePct).toFixed(2) + '%';
+    const hasRod = p.hi !== null && p.hi !== undefined;
     let out = 'PIPE INVERTS — ' + p.label + '\n';
-    out += new Date().toLocaleDateString() + '\n\n';
+    out += new Date().toLocaleDateString() + (hasRod ? ('  ·  HI ' + fmtElev(p.hi)) : '') + '\n\n';
     out += 'Slope: ' + slopeStr + '  ·  Elev A ' + p.ea.toFixed(2) + ' → B ' + p.eb.toFixed(2) + '\n';
     out += p.nFull + ' full ' + p.L + '-ft stick' + (p.nFull === 1 ? '' : 's') +
            (p.rem > 0 ? (' + cut ≈ ' + p.rem.toFixed(2) + ' ft (' + ftIn(p.rem) + ')')
                       : (p.remRaw > 0 ? ' — no cut (within ' + p.remRaw.toFixed(2) + ' ft)' : ' — no cut')) + '\n';
     out += p.S.toFixed(1) + ' ft of pipe along a ' + p.d.toFixed(1) + ' ft run\n\n';
-    const cols = p.isSta ? ['Stick','Station','Pipe ft','Inv','Len'] : ['Stick','Pipe ft','Inv','Len'];
-    const rowVals = r => p.isSta ? [r.label, r.sta, r.t, r.inv, r.len] : [r.label, r.t, r.inv, r.len];
+    const cols = ['Stick'];
+    if(p.isSta) cols.push('Station');
+    cols.push('Pipe ft', 'Inv');
+    if(hasRod) cols.push('Rod');
+    cols.push('Len');
+    const rowVals = r => {
+      const a = [r.label];
+      if(p.isSta) a.push(r.sta);
+      a.push(r.t, r.inv);
+      if(hasRod) a.push(r.rod);
+      a.push(r.len);
+      return a;
+    };
     const widths = cols.map((c, i) => Math.max(c.length, ...p.rows.map(r => String(rowVals(r)[i]).length)));
     const line = vals => vals.map((v, i) => (i === 0 ? String(v).padEnd(widths[i]) : String(v).padStart(widths[i]))).join('  ');
     out += line(cols) + '\n';
@@ -4202,22 +5523,33 @@
   }
   function buildPipeCsv(p){
     const slopeStr = (p.slopePct >= 0 ? '' : '-') + Math.abs(p.slopePct).toFixed(2);
+    const hasRod = p.hi !== null && p.hi !== undefined;
     let csv = 'Pipe Type,' + csvField(p.label) + '\n' +
               'Date,' + csvField(new Date().toLocaleDateString()) + '\n' +
               'Slope %,' + slopeStr + '\n' +
               'Elev A,' + p.ea.toFixed(2) + '\nElev B,' + p.eb.toFixed(2) + '\n' +
+              (hasRod ? ('HI,' + fmtElev(p.hi) + '\n') : '') +
               'Horizontal Run ft,' + p.d.toFixed(2) + '\nPipe Length ft,' + p.S.toFixed(2) + '\n' +
               'Full Sticks,' + p.nFull + '\nCut Piece ft,' + (p.rem > 0 ? p.rem.toFixed(2) : 'none') + '\n\n';
-    csv += (p.isSta ? 'Stick,Station,Pipe ft,Invert,Length' : 'Stick,Pipe ft,Invert,Length') + '\n';
+    const hdr = ['Stick'];
+    if(p.isSta) hdr.push('Station');
+    hdr.push('Pipe ft', 'Invert');
+    if(hasRod) hdr.push('Rod');
+    hdr.push('Length');
+    csv += hdr.join(',') + '\n';
     p.rows.forEach(r => {
-      const vals = p.isSta ? [r.label, r.sta, r.t, r.inv, r.len] : [r.label, r.t, r.inv, r.len];
+      const vals = [r.label];
+      if(p.isSta) vals.push(r.sta);
+      vals.push(r.t, r.inv);
+      if(hasRod) vals.push(r.rod);
+      vals.push(r.len);
       csv += vals.map(csvField).join(',') + '\n';
     });
     return csv;
   }
   async function exportPipe(){
     if(!lastPipe){
-      alert('Enter elevations and a distance first so there is a pipe table to share.');
+      showToast('Enter elevations and a distance first');
       return;
     }
     // Best path (mobile): share sheet with plain text — texts straight to the crew
@@ -4235,6 +5567,7 @@
     const name = 'pipe-inverts-' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '.csv';
     try {
       downloadCsv(buildPipeCsv(lastPipe), name);
+      showToast('Saved ' + name);
       announce('Pipe table saved as ' + name, true);
     } catch(err){
       alert('Could not save the pipe table on this device.\n\n' + (err && err.message ? err.message : ''));
@@ -4404,6 +5737,11 @@
     const strip = widget.querySelector('.rod-strip');
     const viewport = widget.querySelector('.rod-viewport');
     if(!input || !strip || !viewport) return;   // an un-built shell, e.g. the zoom host
+    if(widget._abort) widget._abort.abort();     // prevent listener leaks when zoom re-binds
+    const ac = new AbortController();
+    widget._abort = ac;
+    const sig = { signal: ac.signal };
+
     const scale = parseFloat(widget.dataset.scale) || 1;
     const pxPerFt = ROD_PX_PER_FT * scale;
     const stripH = ROD_STRIP_H * scale;
@@ -4443,19 +5781,20 @@
 
     // Typing in the input → every rod on that input follows. A typed value also
     // retires any pending undo: it would restore a reading two edits old.
-    input.addEventListener('input', () => { syncRods(inputId); hideRodUndo(inputId); });
+    input.addEventListener('input', () => { syncRods(inputId); hideRodUndo(inputId); }, sig);
 
     // Writes a dragged reading back to the input and to every bound rod.
     function commit(r){
       input.value = r.toFixed(2);
       syncRods(inputId);
+      syncClearBtns();
       calc();
     }
 
     // Drag the rod → input follows
-    let dragging = false, startY = 0, startReading = 0, moved = 0, engaged = false, startRaw = '';
+    let dragging = false, startY = 0, startReading = 0, moved = 0, engaged = false, startRaw = '', lockNotified = false;
     function down(y){
-      dragging = true; moved = 0; engaged = false;
+      dragging = true; moved = 0; engaged = false; lockNotified = false;
       startY = y;
       startRaw = input.value;
       startReading = getInputValue();
@@ -4470,6 +5809,10 @@
       // brush turned 5.20 into 5.21 with no sign anything had happened.
       if(!engaged){
         if(Math.abs(dy) < ROD_DRAG_SLOP) return;
+        if(inputId === 'bs' && bsLocked){
+          if(!lockNotified){ lockNotified = true; showToast('Backsight is locked — tap Locked to edit'); }
+          return;
+        }
         engaged = true;
         // Re-base past the slop so engaging does not jump the reading by the
         // 8 px it took to get here; from here the rod tracks the finger 1:1.
@@ -4497,18 +5840,18 @@
 
     viewport.addEventListener('touchstart', e => {
       if(e.touches.length === 1) down(e.touches[0].clientY);
-    }, { passive: true });
+    }, { passive: true, signal: ac.signal });
     viewport.addEventListener('touchmove', e => {
       if(dragging && e.touches.length === 1){
         move(e.touches[0].clientY);
         if(engaged) e.preventDefault(); // block page scroll while dragging the rod
       }
-    }, { passive: false });
-    viewport.addEventListener('touchend', up);
-    viewport.addEventListener('touchcancel', up);
-    viewport.addEventListener('mousedown', e => { down(e.clientY); e.preventDefault(); });
-    window.addEventListener('mousemove', e => move(e.clientY));
-    window.addEventListener('mouseup', up);
+    }, { passive: false, signal: ac.signal });
+    viewport.addEventListener('touchend', up, sig);
+    viewport.addEventListener('touchcancel', up, sig);
+    viewport.addEventListener('mousedown', e => { down(e.clientY); e.preventDefault(); }, sig);
+    window.addEventListener('mousemove', e => move(e.clientY), sig);
+    window.addEventListener('mouseup', up, sig);
 
     // ---- Open the zoom view ----
     // Double-tap, not single tap: a single tap is the START of a drag and the
@@ -4524,8 +5867,8 @@
         // 8 px it was a drag and can never be mistaken for one.
         if(moved < ROD_DRAG_SLOP && now - lastTap < 400){ lastTap = 0; openRodZoom(inputId); }
         else lastTap = now;
-      });
-      viewport.addEventListener('dblclick', e => { e.preventDefault(); openRodZoom(inputId); });
+      }, sig);
+      viewport.addEventListener('dblclick', e => { e.preventDefault(); openRodZoom(inputId); }, sig);
     }
 
     // Keyboard equivalents — a pointer-only control would undo the access pass.
@@ -4540,13 +5883,14 @@
       if(scale === 1 && (e.key === 'Enter' || e.key === ' ')){
         e.preventDefault(); openRodZoom(inputId); return;
       }
+      if(e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if(inputId === 'bs' && bsLocked){ showToast('Backsight is locked — tap Locked to edit'); return; }
       const step = e.shiftKey ? 0.1 : 0.01;
       if(e.key === 'ArrowUp')        commit(clamp(clamp(getInputValue()) + step));
       else if(e.key === 'ArrowDown') commit(clamp(clamp(getInputValue()) - step));
-      else return;
       e.preventDefault();
       saveState();
-    });
+    }, sig);
 
     applyToRod(getInputValue());   // initial position
   }
@@ -4569,6 +5913,10 @@
     rodZoomInput = inputId;
     document.getElementById('rodZoomTitle').textContent =
       (inputId === 'bs' ? 'Backsight' : 'Foresight') + ' — rod at 2×';
+    // Open the modal BEFORE building/positioning the rod so viewport.clientHeight
+    // reflects the real rendered height (~430 px) rather than 0 (falling back to
+    // 160 px, which shifted the crosshair by ~0.28 ft on open).
+    openModalEl(modal);
     // Rebuild for whichever field was opened. One widget, re-pointed, so the
     // zoom can never drift from the inline rod's behaviour.
     if(host.dataset.input !== inputId || !host._refresh){
@@ -4583,14 +5931,33 @@
     } else {
       host._refresh();
     }
+    syncTargetMarker();
     updateRodZoomReadout();
-    openModalEl(modal);
   }
   function closeRodZoom(){
     const modal = document.getElementById('rodZoom');
     if(!modal || modal.style.display === 'none') return;
     closeModalEl(modal);
     rodZoomInput = null;
+  }
+  function nudgeRod(deltaStr){
+    if(!rodZoomInput) return;
+    if(rodZoomInput === 'bs' && bsLocked){
+      showToast('Backsight is locked — tap Locked to edit');
+      return;
+    }
+    const input = document.getElementById(rodZoomInput);
+    if(!input) return;
+    const prev = input.value;
+    const cur = parseFloat(prev);
+    const base = isNaN(cur) ? 0 : cur;
+    const next = Math.max(0, Math.min(ROD_MAX_FT, Math.round((base + parseFloat(deltaStr)) * 100) / 100));
+    input.value = next.toFixed(2);
+    syncRods(rodZoomInput);
+    syncClearBtns();
+    calc();
+    saveState();
+    updateRodZoomReadout();
   }
   function updateRodZoomReadout(){
     const el = document.getElementById('rodZoomVal');
@@ -4599,7 +5966,37 @@
     el.textContent = isNaN(v) ? '—' : v.toFixed(2);
     const fi = document.getElementById('rodZoomFtIn');
     if(fi) fi.textContent = isNaN(v) ? '' : ftIn(v);
+    const calcBox = document.getElementById('rodZoomCalc');
+    if(!calcBox) return;
+    const bm = getBmElev();
+    const hi = getActiveHi();
+    const elev = getCurrentElevation();
+    if(rodZoomInput === 'bs' && hi !== null){
+      calcBox.style.display = 'block';
+      calcBox.innerHTML = 'HI: <b>' + fmtElev(hi) + '</b> ft';
+    } else if(rodZoomInput === 'fs' && elev !== null){
+      let html = 'Elev: <b class="rz-elev">' + fmtElev(elev) + '</b> ft';
+      const target = getTargetElev();
+      if(gradeCheckOpen && target !== null){
+        const g = computeGradeCheck(elev, hi, target);
+        if(g.status === 'on') html += '<br><span style="color:var(--green);font-weight:700;">ON GRADE ✓</span>';
+        else if(g.status === 'cut') html += '<br><span style="color:var(--red);font-weight:700;">CUT ' + fmtElev(g.absDiff) + ' ft</span>';
+        else if(g.status === 'fill') html += '<br><span style="color:var(--blue);font-weight:700;">FILL ' + fmtElev(g.absDiff) + ' ft</span>';
+      }
+      calcBox.style.display = 'block';
+      calcBox.innerHTML = html;
+    } else if(rodZoomInput === 'bs' && bm === null){
+      calcBox.style.display = 'none';
+    } else {
+      calcBox.style.display = 'none';
+    }
   }
+  window.addEventListener('resize', () => {
+    if(rodZoomInput){
+      const host = document.getElementById('rodZoomWidget');
+      if(host && host._refresh) host._refresh();
+    }
+  });
 
   // ===== One-time install suggestion (mobile browser, not installed) =====
   const INSTALL_KEY = 'sitelevel_installtip_seen';
@@ -4664,11 +6061,25 @@
   // answer. It reads the same numbers the cards compute; it never does its own
   // survey arithmetic beyond HI = BM + BS and Elev = HI − FS, which are the
   // same expressions calc() and getCurrentElevation() use.
+  function copyDockResult(){
+    const v = (document.getElementById('dockMainVal').textContent || '').trim();
+    if(!v || v === '—') return;
+    copyText(v, 'Copied ' + v);
+  }
+  function jumpToLog(){
+    if(source === 'slope' || source === 'offset') setMainMode('level');
+    const sec = document.getElementById('shotsSection');
+    if(!sec) return;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sec.classList.add('pulse-hi');
+    setTimeout(() => sec.classList.remove('pulse-hi'), 1100);
+  }
   function updateDock(){
     const dock = document.getElementById('dock');
     if(!dock) return;
     const $ = id => document.getElementById(id);
     const isSlope = (source === 'slope'), isOffset = (source === 'offset');
+    const subActs = $('dockSubActions');
     let secLbl, secVal, mainLbl, mainVal, msg, ready;
     if(isSlope){
       const L = slopeLast;
@@ -4691,6 +6102,21 @@
         }
         msg = parts.join('  ·  ');
       }
+      if(subActs){
+        if(ready && slopeGoal === 'elev'){
+          subActs.innerHTML =
+            '<button type="button" class="dock-sub-btn" data-act="copyDockResult">Copy ' + escapeHtml(mainVal) + '</button>' +
+            '<button type="button" class="dock-sub-btn accent" data-act="sendSlopeElevToOffset">→ Vert Offset</button>';
+          subActs.classList.add('show');
+        } else if(ready){
+          subActs.innerHTML =
+            '<button type="button" class="dock-sub-btn" data-act="copyDockResult">Copy ' + escapeHtml(mainVal) + '</button>';
+          subActs.classList.add('show');
+        } else {
+          subActs.innerHTML = '';
+          subActs.classList.remove('show');
+        }
+      }
     } else if(isOffset){
       ready   = !$('offsetResult').classList.contains('pending');
       mainLbl = 'Target Elevation';
@@ -4698,7 +6124,27 @@
       const start = parseFloat($('offElev').value);
       secLbl  = 'From';
       secVal  = isNaN(start) ? '—' : fmtElev(start);
-      msg     = ready ? $('offFtIn').textContent : 'Enter a known elevation and an offset';
+      const activeHi = getActiveHi();
+      if(ready && offsetLast){
+        const rodPart = (activeHi !== null)
+          ? ('  ·  Rod @ HI ' + fmtElev(activeHi) + ': ' + fmtElev(activeHi - offsetLast.target))
+          : '';
+        msg = $('offFtIn').textContent + rodPart;
+      } else {
+        msg = 'Enter a known elevation and an offset';
+      }
+      if(subActs){
+        if(ready){
+          subActs.innerHTML =
+            '<button type="button" class="dock-sub-btn" data-act="copyDockResult">Copy</button>' +
+            '<button type="button" class="dock-sub-btn accent" data-act="sendOffsetToSlopeA">→ Slope A</button>' +
+            '<button type="button" class="dock-sub-btn gold" data-act="sendOffsetToGrade">→ Cut/Fill</button>';
+          subActs.classList.add('show');
+        } else {
+          subActs.innerHTML = '';
+          subActs.classList.remove('show');
+        }
+      }
     } else {
       const bm = getBmElev(), bs = val('bs'), fs = val('fs');
       const hi = (bm !== null && bs !== null) ? bm + bs : null;
@@ -4719,9 +6165,10 @@
       $('result').style.display = egg ? '' : 'none';
       // Outline whichever box needs filling next.
       $('bmPickTile').classList.toggle('next', bm === null);
-      $('bsTile').classList.toggle('next', bm !== null && bs === null);
+      $('bsTile').classList.toggle('next', bm !== null && bs === null && !bsLocked);
       $('fsTile').classList.toggle('next', bm !== null && bs !== null && fs === null);
-      $('bsSub').textContent = 'Rod on ' + bmName();
+      $('bsSub').textContent = bsLocked ? 'HI locked — tap Locked to edit' : ('Rod on ' + bmName());
+      if(subActs){ subActs.innerHTML = ''; subActs.classList.remove('show'); }
     }
     $('dockSecLbl').textContent  = secLbl;
     $('dockSecVal').textContent  = secVal;
@@ -4732,6 +6179,7 @@
     dock.classList.toggle('no-actions', isSlope || isOffset);
     const job = $('shotJob').value.trim();
     $('stripJob').textContent = job ? ' in ' + job : '';
+    updateGradeBar();
     updateSetupTag();
     updateBmChip();
     syncDockSpace();
@@ -4817,7 +6265,7 @@
   }
 
   // ===== Benchmark row =====
-  // Once a benchmark is chosen (or a turn has carried one forward) the picker
+  // Once a benchmark is chosen (or a turn or manual BM is committed) the picker
   // folds to one row: badge, id, elevation, datum, Change. Change reopens the
   // picker without deselecting; Keep folds it again.
   let bmPickerOpen = false;
@@ -4826,28 +6274,33 @@
     const isLevel = (source === 'db' || source === 'manual');
     const bm = getBmElev();
     const isTp = (source === 'manual' && turnCount > 0 && bm !== null);
+    const isManual = (source === 'manual' && turnCount === 0 && bm !== null);
     const picked = (source === 'db' && !!selectedBmId && bm !== null);
-    const folded = isLevel && !bmPickerOpen && (picked || isTp);
+    const hasBm = picked || isTp || isManual;
+    const folded = isLevel && !bmPickerOpen && hasBm;
     $('bmChip').style.display     = folded ? 'flex' : 'none';
     $('bmPickTile').style.display = (isLevel && !folded) ? 'block' : 'none';
     const keep = $('bmKeepBtn');
-    keep.style.display = (isLevel && bmPickerOpen && (picked || isTp)) ? 'block' : 'none';
+    keep.style.display = (isLevel && bmPickerOpen && hasBm && !isManual) ? 'block' : 'none';
     keep.textContent = '✓ Keep ' + (isTp ? 'TP ' + turnCount : (selectedBmId || '')) + ' · ' + fmtElev(bm);
     if(!folded) return;
     const badge = $('chipBadge');
-    badge.textContent = isTp ? 'TP' : 'BM';
+    badge.textContent = isTp ? 'TP' : (isManual ? 'MAN' : 'BM');
     badge.classList.toggle('tp', isTp);
+    badge.classList.toggle('man', isManual);
     const KIND = { control:'Control monument', tbm:'Temporary benchmark', hub:'Temporary hub', other:'Benchmark' };
-    $('chipKind').textContent = isTp ? 'Turn point · setup ' + turnCount : KIND[bmType(selectedBmId)];
-    $('chipId').textContent   = isTp ? 'TP ' + turnCount : selectedBmId;
+    $('chipKind').textContent = isTp ? 'Turn point · setup ' + turnCount
+                              : isManual ? 'Manual elevation'
+                              : KIND[bmType(selectedBmId)];
+    $('chipId').textContent   = isTp ? 'TP ' + turnCount : (isManual ? 'Manual BM' : selectedBmId);
     $('chipElev').textContent = fmtElev(bm);
     // The datum line is the one safety note that must survive the fold.
     const datum = BM_META.datumVerified
       ? escapeHtml(BM_META.datum)
       : '<span class="unverified">' + escapeHtml(BM_META.datum) + ' — unverified</span>';
     // (A turn point's run origin is still stamped on every shot and in the CSV.)
-    const how = (!isTp && gpsWasUsedForSelection) ? 'picked by GPS' : '';
-    $('chipMeta').innerHTML = datum + (how ? ' · ' + how : '');
+    const how = (!isTp && !isManual && gpsWasUsedForSelection) ? 'picked by GPS' : '';
+    $('chipMeta').innerHTML = isManual ? 'Keyed by hand · verify datum' : (datum + (how ? ' · ' + how : ''));
     $('chipMeta').title = $('chipMeta').textContent;
   }
   function openBmPicker(){
@@ -4855,6 +6308,7 @@
     // came back; keep that, since the selected-only card is no help here.
     if(source === 'db' && gpsOn && selectedBmId){ bmPickerOpen = false; selectBm(selectedBmId); return; }
     bmPickerOpen = true;
+    syncManualBtn();
     updateDock();
   }
   function closeBmPicker(){
@@ -4878,7 +6332,7 @@
   // hides the keyboard without blurring the field, and the Save button must
   // come back when it does.
   function isEntryField(el){
-    return !!el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !el.closest('.sheet-modal');
+    return !!el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !el.closest('.sheet-modal') && !el.closest('.grade-bar');
   }
   function updateTypingState(){
     const vv = window.visualViewport;
@@ -4889,7 +6343,7 @@
   document.addEventListener('focusout', () => setTimeout(updateTypingState, 0));
   if(window.visualViewport) window.visualViewport.addEventListener('resize', updateTypingState);
 
-  // ===== Save-shot sheet =====
+  // ===== Save / Edit shot sheet =====
   // Quick picks: the run's own recent descriptions first (a storm run repeats
   // the same few points all day), then a few common ones. Tapping one fills
   // the field; it never saves by itself.
@@ -4913,39 +6367,164 @@
       host.appendChild(b);
     });
   }
+  function renderStationQuickChips(){
+    const host = document.getElementById('staQuick');
+    if(!host) return;
+    host.innerHTML = '';
+    if(editingShotId) return;
+    const shots = getShots();
+    let lastFt = null, lastStr = '';
+    for(let i = shots.length - 1; i >= 0; i--){
+      const f = stationToFeet(shots[i].station);
+      if(f !== null){ lastFt = f; lastStr = shots[i].station; break; }
+    }
+    if(lastFt === null) return;
+    [
+      { label: 'Last ' + lastStr, val: lastStr },
+      { label: '+50', val: feetToStation(lastFt + 50) },
+      { label: '+100', val: feetToStation(lastFt + 100) }
+    ].forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sta-qchip';
+      b.dataset.act = 'applyQuickStation';
+      b.dataset.arg = c.val;
+      b.innerHTML = '<b>' + escapeHtml(c.label) + '</b>';
+      host.appendChild(b);
+    });
+  }
+  function applyQuickStation(staStr){
+    const el = document.getElementById('shotStation');
+    if(!el) return;
+    el.value = staStr;
+    clearSheetErr();
+    if(!editingShotId) saveState();
+  }
   function quickDesc(d){
     const el = document.getElementById('shotDesc');
     if(!el) return;
     el.value = d;
-    saveState();
+    clearSheetErr();
+    if(!editingShotId) saveState();
   }
-  function openShotSheet(){
-    const e = getCurrentElevation();
-    const el = document.getElementById('sheetElev');
-    el.textContent = (e === null) ? 'no elevation' : fmtElev(e);
-    el.classList.toggle('none', e === null);
-    const job = document.getElementById('shotJob').value.trim();
+  function refreshSheetMeta(){
+    const job = editingShotId
+      ? document.getElementById('sheetJobInput').value.trim()
+      : document.getElementById('shotJob').value.trim();
+    const jobBtn = document.getElementById('sheetJobBtn');
+    if(jobBtn) jobBtn.textContent = job ? 'Edit job' : 'Set job';
+    if(editingShotId){
+      const shots = getShots();
+      const s = shots.find(x => x.id === editingShotId);
+      const from = (s && s.benchmark) ? s.benchmark : '—';
+      const setup = (s && s.setup) ? s.setup : 1;
+      document.getElementById('sheetMeta').innerHTML =
+        (job ? 'Job <b>' + escapeHtml(job) + '</b>' : 'No job set') +
+        ' · Setup ' + escapeHtml(setup) + ' · ' + escapeHtml(from);
+      return;
+    }
     const from = (source === 'manual')
       ? (turnCount > 0 ? 'TP from setup ' + turnCount : 'manual BM')
       : (selectedBmId || 'no benchmark');
     document.getElementById('sheetMeta').innerHTML =
-      (job ? 'Job <b>' + escapeHtml(job) + '</b>' : 'No job set (add one in the Shot Log)') + ' · Setup ' + (turnCount + 1) +
+      (job ? 'Job <b>' + escapeHtml(job) + '</b>' : 'No job set') + ' · Setup ' + (turnCount + 1) +
       ' · ' + escapeHtml(from);
+  }
+  function toggleSheetJobEdit(){
+    const wrap = document.getElementById('sheetJobWrap');
+    const inp = document.getElementById('sheetJobInput');
+    if(!wrap || !inp) return;
+    const opening = wrap.style.display === 'none';
+    wrap.style.display = opening ? 'block' : 'none';
+    if(opening){
+      if(!editingShotId) inp.value = document.getElementById('shotJob').value;
+      inp.focus();
+    }
+  }
+  function onSheetJobInput(){
+    if(!editingShotId){
+      document.getElementById('shotJob').value = document.getElementById('sheetJobInput').value;
+      updateDock();
+      saveState();
+    }
+    refreshSheetMeta();
+  }
+  function openShotSheet(){
+    editingShotId = null;
+    shotDraftBackup = null;
+    clearSheetErr();
+    document.getElementById('shotSheetTitle').textContent = 'Save shot';
+    document.getElementById('sheetSaveBtn').textContent = 'Save to log';
+    document.getElementById('sheetJobWrap').style.display = 'none';
+    document.getElementById('sheetJobInput').value = document.getElementById('shotJob').value;
+    const e = getCurrentElevation();
+    const el = document.getElementById('sheetElev');
+    el.textContent = (e === null) ? 'no elevation' : fmtElev(e);
+    el.classList.toggle('none', e === null);
+    refreshSheetMeta();
+    renderStationQuickChips();
+    renderDescChips();
+    openModalEl(document.getElementById('shotSheet'));
+  }
+  function editShot(id){
+    const shots = getShots();
+    const idx = shots.findIndex(s => s.id === id);
+    if(idx === -1) return;
+    const s = shots[idx];
+    // Preserve any in-progress new-shot draft so cancelling edit loses nothing
+    shotDraftBackup = {
+      station: document.getElementById('shotStation').value,
+      offset:  document.getElementById('shotOffset').value,
+      desc:    document.getElementById('shotDesc').value,
+      side:    shotSide
+    };
+    editingShotId = id;
+    clearSheetErr();
+    document.getElementById('shotSheetTitle').textContent = 'Edit shot #' + (idx + 1);
+    document.getElementById('sheetSaveBtn').textContent = 'Save changes';
+    document.getElementById('sheetJobWrap').style.display = 'none';
+    document.getElementById('sheetJobInput').value = s.job || '';
+    const el = document.getElementById('sheetElev');
+    el.textContent = s.elevation ? s.elevation : 'no elevation';
+    el.classList.toggle('none', !s.elevation);
+    document.getElementById('shotStation').value = s.station || '';
+    document.getElementById('shotOffset').value = s.offset || '';
+    document.getElementById('shotDesc').value = s.description || '';
+    updateSideAvailability();
+    resetSide();
+    if((s.side === 'Left' || s.side === 'Right') && s.offset) setSide(s.side);
+    refreshSheetMeta();
+    renderStationQuickChips();
     renderDescChips();
     openModalEl(document.getElementById('shotSheet'));
   }
   function closeShotSheet(){
     const m = document.getElementById('shotSheet');
     if(!m || m.style.display === 'none') return;
+    if(editingShotId && shotDraftBackup){
+      document.getElementById('shotStation').value = shotDraftBackup.station;
+      document.getElementById('shotOffset').value  = shotDraftBackup.offset;
+      document.getElementById('shotDesc').value    = shotDraftBackup.desc;
+      updateSideAvailability();
+      resetSide();
+      if(shotDraftBackup.side && shotDraftBackup.offset) setSide(shotDraftBackup.side);
+    }
+    editingShotId = null;
+    shotDraftBackup = null;
+    clearSheetErr();
     closeModalEl(m);
   }
-  // saveShot() keeps all of its own checks and prompts; the sheet only closes
-  // once a shot has actually been added.
-  function saveShotFromSheet(){
-    const before = getShots().length;
-    saveShot();
-    if(getShots().length > before) closeShotSheet();
+  async function saveShotFromSheet(){
+    const saved = await saveShot();
+    if(saved) closeShotSheet();
   }
+  // Allow pressing Enter in Save/Edit Shot inputs to submit
+  ['shotStation','shotOffset','shotDesc','sheetJobInput'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){ e.preventDefault(); saveShotFromSheet(); }
+    });
+  });
 
   // ===== Click dispatcher =====
   // One delegated listener instead of ~37 inline onclick attributes naming
@@ -4956,11 +6535,18 @@
     setMainMode, setSource, setSlopeGoal, setDistMode, setPipeMode,
     signToggle, offDirToggle, offUnitToggle,
     toggleGps, openMapModal, closeMapModal, closeRodZoom,
-    resetAll, saveShot, clearShots, clearExportedShots, exportShots, exportPipe,
+    resetAll, saveShot, clearShots, clearExportedShots, exportShots, copyShotsCsv,
+    exportPipe, copyPipeTable,
     setSide, useElev, turnPoint,
     openShotSheet, closeShotSheet, saveShotFromSheet, quickDesc, openBmPicker, closeBmPicker,
     toggleSun, toggleRods, undoRodDrag,
-    dismissInstallTip, dismissWhatsNew, dismissStale, applyUpdate
+    dismissInstallTip, dismissWhatsNew, dismissStale, applyUpdate,
+    pickRecentBm, clearBmSearch, setBmFilter, useManualBm,
+    toggleBsLock, clearField, swapSlopeElevs, togglePipeRod,
+    addOffsetRow, applyFracChip,
+    toggleGradeCheck, clearTargetElev, copyDockResult, jumpToLog, nudgeRod,
+    toggleSheetJobEdit, applyQuickStation, confirmAccept, confirmCancel,
+    sendOffsetToGrade, sendOffsetToSlopeA, sendSlopeElevToOffset
   };
   Object.keys(ACTIONS).forEach(k => {
     if(typeof ACTIONS[k] !== 'function') throw new Error('missing action handler: ' + k);
@@ -4979,18 +6565,25 @@
     const fn = ACTIONS[e.target.dataset.close];
     if(fn) fn();
   });
-  // Escape closes the topmost open overlay. The file previously had zero
-  // keydown listeners of any kind.
+  // Escape closes the topmost open overlay; Tab traps focus inside open modals.
   document.addEventListener('keydown', e => {
-    if(e.key !== 'Escape') return;
-    const wn = document.getElementById('whatsnewModal');
-    const mm = document.getElementById('mapModal');
-    const rz = document.getElementById('rodZoom');
-    const ss = document.getElementById('shotSheet');
-    if(wn && wn.style.display === 'flex'){ dismissWhatsNew(); return; }
-    if(ss && ss.style.display === 'flex'){ closeShotSheet(); return; }
-    if(rz && rz.style.display === 'flex'){ closeRodZoom(); return; }
-    if(mm && mm.style.display === 'flex'){ closeMapModal(); }
+    if(e.key === 'Escape' && modalStack.length){
+      const top = modalStack[modalStack.length - 1].el;
+      const closeAct = top && top.dataset && top.dataset.close;
+      if(closeAct && ACTIONS[closeAct]){ e.preventDefault(); ACTIONS[closeAct](); }
+      return;
+    }
+    if(e.key === 'Tab' && modalStack.length){
+      const top = modalStack[modalStack.length - 1].el;
+      const list = modalFocusables(top);
+      if(!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      if(e.shiftKey && document.activeElement === first){
+        e.preventDefault(); last.focus();
+      } else if(!e.shiftKey && document.activeElement === last){
+        e.preventDefault(); first.focus();
+      }
+    }
   });
 
   // ===== Footer + bug report =====
@@ -5035,6 +6628,9 @@
     renderFooterBits();
     renderLegend();
     renderBmPicker(true);
+    syncManualBtn();
+    syncClearBtns();
+    applyBsLock();
     // [data-input] excludes #rodZoomWidget, which is an empty shell until the
     // first zoom builds it.
     document.querySelectorAll('.rod-widget[data-input]').forEach(setupRodWidget);
@@ -5190,6 +6786,38 @@
     ok('inFrac eighths',  inFrac(6.375), '6⅜″');
     ok('inFrac rounds',   inFrac(6.38),  '6⅜″');
     ok('inFrac whole',    inFrac(6),     '6″');
+
+    // Quick inch fraction helper (Vert Offset pad)
+    ok('frac chip empty',    applyInchFraction('', '0.375'),     '0.375');
+    ok('frac chip whole',    applyInchFraction('6', '0.375'),    '6.375');
+    ok('frac chip replace',  applyInchFraction('6.25', '0.5'),   '6.5');
+
+    // Cut / Fill grade check math
+    const gcCut = computeGradeCheck(7.88, 11.70, 6.50);
+    ok('grade check cut status',    gcCut.status,                'cut');
+    ok('grade check cut amount',    fmtElev(gcCut.absDiff),      '1.38');
+    ok('grade check target rod',    fmtElev(gcCut.targetRod),    '5.20');
+    const gcFill = computeGradeCheck(5.80, 11.70, 6.50);
+    ok('grade check fill status',   gcFill.status,               'fill');
+    ok('grade check fill amount',   fmtElev(gcFill.absDiff),     '0.70');
+    const gcOn = computeGradeCheck(6.503, 11.70, 6.50);
+    ok('grade check on-grade tol',  gcOn.status,                 'on');
+    const gcWait = computeGradeCheck(null, 11.70, 6.50);
+    ok('grade check wait w/ rod',   gcWait.status + ':' + fmtElev(gcWait.targetRod), 'wait:5.20');
+
+    // Benchmark search & series filtering
+    ok('bm filter AN count',        BENCHMARKS.filter(x => bmMatchesFilter(x, '', 'AN')).length, 19);
+    ok('bm filter compact search',  BENCHMARKS.filter(x => bmMatchesFilter(x, 'csp13', 'all')).length, 2);
+    ok('bm filter numeric 408',     BENCHMARKS.filter(x => bmMatchesFilter(x, '408', 'all')).length, 2);
+    ok('bm filter other series',    BENCHMARKS.filter(x => bmMatchesFilter(x, '', 'other')).length, 2);
+    ok('bm filter by elevation',    BENCHMARKS.filter(x => bmMatchesFilter(x, '9.66', 'all')).length, 1);
+
+    // Pipe text & CSV include Rod column when HI is supplied
+    const mockPipe = { ea: 10, eb: 9, d: 100, S: 100.005, nFull: 12, rem: 4.01, remRaw: 4.005, L: 8,
+                       label: 'CONCRETE · 8 ft', slopePct: -1, isSta: false, hi: 15.0,
+                       rows: [{ label:'Start', sta:'', t:'0.00', inv:'10.00', rod:'5.00', len:'—' }] };
+    ok('pipe text includes HI rod', buildPipeText(mockPipe).indexOf('Rod') !== -1 && buildPipeText(mockPipe).indexOf('5.00') !== -1, true);
+    ok('pipe csv includes HI rod',  buildPipeCsv(mockPipe).indexOf('Invert,Rod,Length') !== -1, true);
 
     // Export state is per shot, not a count. This is the exact sequence that
     // used to report a clean backup for two shots that never left the phone.

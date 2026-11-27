@@ -23,6 +23,7 @@ const SHELL = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './icon-512-maskable.png',
   './icon-180.png',
   './vendor/leaflet/leaflet.css',
   './vendor/leaflet/leaflet.js',
@@ -111,11 +112,15 @@ self.addEventListener('fetch', e => {
       const cache = await caches.open(TILE_CACHE);
       const hit = await cache.match(req);
       if(hit) return hit;
-      const res = await fetch(req);
-      if(cacheable(res)){
-        cache.put(req, res.clone()).then(() => trimTiles(cache)).catch(() => {});
+      try {
+        const res = await fetch(req);
+        if(cacheable(res)){
+          cache.put(req, res.clone()).then(() => trimTiles(cache)).catch(() => {});
+        }
+        return res;
+      } catch(err){
+        return new Response('', { status: 503, statusText: 'Offline' });
       }
-      return res;
     })());
     return;
   }
@@ -124,11 +129,15 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const hit = await caches.match(req);
     if(hit) return hit;
-    const res = await fetch(req);
-    if(cacheable(res)){
-      const copy = res.clone();
-      caches.open(SHELL_CACHE).then(c => c.put(req, copy)).catch(() => {});
+    try {
+      const res = await fetch(req);
+      if(cacheable(res)){
+        const copy = res.clone();
+        caches.open(SHELL_CACHE).then(c => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    } catch(err){
+      return new Response('', { status: 503, statusText: 'Offline' });
     }
-    return res;
   })());
 });
